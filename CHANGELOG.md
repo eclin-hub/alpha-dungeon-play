@@ -1,5 +1,11 @@
 # Changelog
 
+## R4.5.1: Gauntlet controls polish
+
+- Mode-specific hero and execution copy; G2 makes the synthetic volume model explicit.
+- Always-available rule chips target the last focused field, including per-asset overrides.
+- Auto-Diversify fills independent causal templates per unlocked asset without touching the common rule or starting a run.
+
 ## R4.5: Institutional Gauntlet
 
 - G2 uses synthetic OHLCV, multi-asset portfolios, square-root liquidity impact and a stated per-year short borrow rate. The arcade G1 campaign is archived with separate saves.
