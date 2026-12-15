@@ -26,7 +26,8 @@ jobs:
           import re
           base = 'https://alpha-dungeon-lab-1215.abuzzwood32768.chatgpt.site/'
           manifest = '''
-          ccf129d70c77034fa7862ce82209030be63158ab06cd5b1744a4198d6d985a47 index.html
+          ccf129d70c77034fa7862ce82209030be63158ab06cd5b1744a4198d6d985a47 classic.html
+          066ea3003e9763a154cd09218cca880436d7749dc9558cf705196252c48f579f index.html
           739be13d382148f2d696c968416fa716b226f6f8790ed5e98b76810db70ef5ad boss-lab.svg
           93ca3d7ceb1708f8bedadcb8b7a79f0e6802f01edd8199931eec18fcd20766a7 boss-rift.svg
           6e6e6f3b1a9e67bdf83242fbf108791f3a7dbf8027ee31d6d61231e6866c1095 boss-toll.svg
@@ -34,6 +35,7 @@ jobs:
           d365a8b046cfa57602b5a3e83eb975af1b91952c70e52716ae85485be14fc331 ordeal-lab.svg
           3d67549f29165897aef82e080876828ce44fdf408f3c35daff5b56f965de6ce1 ordeal-rift.svg
           977a28df0056b8a6df340bd187a1927ff6a15b2027a365664e0433718d36ec0c ordeal-toll.svg
+          ba0ed2f0fe36b320638b74eebc3141c9f75909916af0868b8b618f0922ab0835 ai-benchmarks.json
           859132230cd42f6025af79d62bed67230f39ca8718d9fa3aa2c5b8ee18df6893 scenarios/gate-crypto.json
           edcd04c0e4d715f3237f4c838542358e220277108f18bea5d3974914b494f41d scenarios/gate-equity.json
           21ec3e99fd9ebf97cec0dab3778503c8a3d50860545feb645f9548fc51bbc7c6 scenarios/gate-original.json
@@ -55,7 +57,7 @@ jobs:
               expected, path = line.split()
               with urlopen(base + ('' if path == 'index.html' else path), timeout=30) as response:
                   data = response.read(2_000_000)
-              if path == 'index.html':
+              if path.endswith('.html'):
                   data = re.sub(rb'<script>[(]function[(][)][{]function c[(][)][{]var b=a[.]contentDocument.*?</script>(?=</body>)', b'', data, flags=re.S)
               if sha256(data).hexdigest() != expected:
                   raise ValueError(f'Unexpected payload: {path}')
