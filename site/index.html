@@ -21,8 +21,8 @@
 html{background:#08090d;color:#eef8fc;color-scheme:dark}
 [hidden],dialog:not([open]),#forge:not([open])> :not(summary){display:none!important}
 </style>
-<link rel="stylesheet" href="./rogue-542fec0fd27bacba.css">
-<script defer src="./rogue-bb8d68a64c19e1ae.js"></script>
+<link rel="stylesheet" href="./rogue-1ee57261e62c3f5d.css">
+<script defer src="./rogue-93773ceb332a1ba4.js"></script>
 </head>
 <body class="rogue">
 <noscript><p>Alpha Dungeon needs JavaScript to run the simulation.</p></noscript>
@@ -32,7 +32,7 @@ html{background:#08090d;color:#eef8fc;color-scheme:dark}
 <nav class="dungeon-map" id="dungeonMap" aria-label="Dungeon map"></nav>
 <section id="loadout" aria-labelledby="loadTitle">
  <div class="segmented campaign-switch" role="group" data-aria="gameModes"><button type="button" id="gameDaily" aria-pressed="true" data-label="gameDaily">Daily Arena</button><button type="button" id="gameGauntlet" aria-pressed="false" data-label="gameGauntlet">The Gauntlet · 10 floors</button></div>
- <div class="hero"><p class="eyebrow" data-daily-only><span id="dayStamp"></span> · <span data-label="blind">BLIND SEED</span></p><p class="eyebrow" data-label="gauntletBlind" id="gauntletBlind" hidden>The Gauntlet · Blind campaign</p><h1 id="loadTitle" data-label="headline">Outtrade<br>the ghost.</h1><p id="loadIntro" data-label="loadIntro">Zero lookahead. 30 bps on turnover. Outtrade five rivals on today’s blind market.</p></div>
+ <div class="hero royal-hero"><div class="hero-copy"><p class="eyebrow" data-daily-only><span id="dayStamp"></span> · <span data-label="blind">BLIND SEED</span></p><p class="eyebrow" data-label="gauntletBlind" id="gauntletBlind" hidden>The Gauntlet · Blind campaign</p><h1 id="loadTitle" data-label="headline">Outtrade<br>the ghost.</h1><p id="loadIntro" data-label="loadIntro">Zero lookahead. 30 bps on turnover. Outtrade five rivals on today’s blind market.</p></div><figure class="queen-frame"><div id="queenPortrait" aria-hidden="true"></div><figcaption class="eyebrow">Market Queen</figcaption></figure></div>
  <div class="challenge-preview" id="challengePreview" data-daily-only hidden>
   <div><strong id="challengeHeadline"></strong><p id="challengeMeta" class="note"></p></div>
   <svg id="challengeChart" viewBox="0 0 640 100" preserveAspectRatio="none" role="img" aria-label="Challenger equity"><path class="challenge-guide"/><path class="challenge-path"/></svg>
@@ -66,18 +66,21 @@ html{background:#08090d;color:#eef8fc;color-scheme:dark}
  <div id="combat" class="combat" data-scene="0">
   <div class="hud"><div class="hud-stat"><span data-label="tick">TICK</span><strong id="tick">0 / 252</strong></div><div class="hud-stat"><span data-label="net">NET RETURN</span><strong id="liveNet">0.00%</strong></div><div class="hud-stat"><span data-label="aiRank">RIVAL RANK</span><strong id="liveRank">1 / 6</strong></div></div>
   <p class="eyebrow" id="arenaRoom"></p><div class="playback" role="group" data-aria="playback"><button type="button" data-speed="1" aria-pressed="true">1×</button><button type="button" data-speed="4" aria-pressed="false">4×</button><button type="button" data-speed="0" aria-pressed="false" data-label="instant">Instant</button></div><h1 id="arenaTitle" data-label="arenaTitle">The arena</h1>
-  <svg class="trace equity-plot" id="trace" viewBox="0 0 920 280" preserveAspectRatio="none" role="img" aria-label="Live cumulative net return"><defs><linearGradient id="arenaArea" x2="0" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#00ff9d" stop-opacity=".21"/><stop offset="1" stop-color="#00ff9d" stop-opacity=".035"/></linearGradient></defs><g class="plot-axis" aria-hidden="true"></g><path class="equity-area" fill="url(#arenaArea)"/><path class="bench" id="benchLine"/><path class="ghost" id="ghostLine"/><line class="liquidation-laser" id="liquidationLaser" visibility="hidden"/><path class="player" id="playerLine"/><circle id="playerSpark" class="plot-head" r="3.5" visibility="hidden"/></svg><div class="particle-deck" id="particles" aria-hidden="true"></div><p class="liquidation-stamp" id="liquidationStamp" hidden role="status"></p>
+  <svg class="trace equity-plot" id="trace" viewBox="0 0 920 280" preserveAspectRatio="none" role="img" aria-label="Live cumulative net return"><defs><linearGradient id="arenaArea" x2="0" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#00ff9d" stop-opacity=".21"/><stop offset="1" stop-color="#00ff9d" stop-opacity=".035"/></linearGradient></defs><g class="plot-axis" aria-hidden="true"></g><path class="equity-area" fill="url(#arenaArea)"/><path class="bench" id="benchLine"/><path class="ghost" id="ghostLine"/><line class="liquidation-laser" id="liquidationLaser" visibility="hidden"/><path class="player" id="playerLine"/><circle id="playerSpark" class="plot-head" r="3.5" visibility="hidden"/><g id="sirAlpha" visibility="hidden" aria-hidden="true"></g></svg><div class="particle-deck" id="particles" aria-hidden="true"></div><p class="liquidation-stamp" id="liquidationStamp" hidden role="status"></p>
   <p class="combat-event" id="combatEvent" aria-hidden="true"></p><div class="meter" aria-hidden="true"><i id="progressBar"></i></div>
  </div>
+ <section class="risk-desk" aria-labelledby="liveRiskTitle"><h2 class="eyebrow" id="liveRiskTitle" data-label="riskDesk">Risk desk · live</h2><div class="risk-grid" id="liveRisk"></div></section>
  <div class="rank-actions chart-legend"><span class="player-legend" data-label="legendYou">Your squad</span><span class="bench-legend" data-label="legendBench">Buy &amp; Hold</span><span class="ghost-legend" id="ghostName"></span></div><p class="fee-counter" id="liveFee"></p><div class="rival-deck" id="rivalDeck"></div>
 </section>
 <section id="post" hidden aria-labelledby="postTitle">
  <div class="post-head"><div><p class="eyebrow" id="postTag"></p><h1 id="postTitle" data-label="postTitle">Post-Mortem</h1><p id="badge" class="badge"></p></div><button type="button" id="replay" class="primary" data-label="loadout">Back to Loadout</button></div>
- <section class="grade-panel" id="gradePanel" aria-labelledby="gradeTitle">
-  <div class="grade-head"><div><p class="eyebrow" id="gradeTitle" data-label="gradeTitle">DUNGEON GRADE</p><p id="gradeTier" class="grade-tier"></p></div><strong id="gradeValue" class="grade-value"></strong></div>
-  <meter id="gradeMeter" min="0" max="100" value="0" aria-labelledby="gradeTitle"></meter>
-  <div class="grade-thresholds"><span>0.1% · Ruin</span><span id="grade60">60% · Profitable</span><span>80% · Jane Street Quant</span></div>
-  <details class="grade-details"><summary data-label="gradeExplain">What goes into this grade?</summary><p class="note" data-label="gradeMethod">A game score, not a return or an affiliation. Positive after-fee results start at 60%; the score also considers buy &amp; hold, rival rank, drawdown and fees. No-trade or bankrupt runs score 0.1%.</p></details>
+ <section class="grade-panel alpha-panel" id="gradePanel" aria-labelledby="gradeTitle">
+  <div class="alpha-banner"><div class="alpha-art" id="rankArt" aria-hidden="true"></div><div class="alpha-copy">
+  <p class="eyebrow" id="gradeTitle" data-label="gradeTitle">ALPHA SCORE</p><p class="eyebrow" id="alphaZone"></p><strong id="gradeValue" class="grade-value"></strong><p id="gradeTier" class="grade-tier"></p><p id="alphaGate" class="eyebrow"></p></div></div>
+  <p class="alpha-roast" id="alphaRoast"></p>
+  <details class="grade-details"><summary data-label="gradeExplain">What goes into this score?</summary><p class="note" data-label="gradeMethod"></p></details>
+  <p class="note" id="legacyGrade" hidden></p>
+  <div class="risk-grid" id="postRisk"></div>
  </section>
  <div class="ghost-verdict" id="ghostVerdict" hidden><strong id="ghostVerdictText"></strong><details><summary data-label="revealRule">Reveal challenger strategy</summary><pre id="revealedRule"></pre></details></div>
  <div id="floorOutcome" class="floor-outcome" hidden><div><strong id="floorOutcomeTitle"></strong><p id="floorOutcomeNote" class="note"></p></div><button id="tweakGauntlet" type="button" class="ghost" data-label="tweakGauntlet">Tweak rule in Forge</button></div>

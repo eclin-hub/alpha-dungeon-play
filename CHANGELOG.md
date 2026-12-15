@@ -1,5 +1,12 @@
 # Changelog
 
+## R4.3: Alpha Score and Market Queen
+
+- Exponential Alpha Score with hard risk gates, ten parody ranks and a roast based on run metrics.
+- Annualized return, Sharpe, profit factor, overall/20-bar drawdown and fee drag in live Arena, Post-Mortem and the PNG.
+- Original vector art for the Market Queen, Sir Alpha, strategy and broker cards, and all ten rank portraits.
+- The synthetic tapes, Daily eligibility, archived ghost results and Gauntlet progression are unchanged.
+
 ## R4.2: Gauntlet Hardcore & Endless
 
 - Three persistent margin calls. A liquidation changes the retry tape; the third starts a fresh campaign and produces a wipe score card.
