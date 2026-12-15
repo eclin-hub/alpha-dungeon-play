@@ -1,5 +1,13 @@
 # Changelog
 
+## R4.6.0: Gauntlet event deck
+
+- G3 adds 20 macro-regime cards and 60 one-off shock cards. Draft a regime between floors, keep up to three active, and read the mechanical modifiers before committing.
+- Breaking-news banners appear only when a shock hits. The post-run replay and score card preserve the events you saw.
+- The new baseline scales by floor. Classic Ironman runs that baseline with no event deck. Daily, archived G1 and archived G2 retain their existing progress and rules.
+- The header padlock switches between default X Arena and bilingual institutional terminology without changing the simulation. The institutional PNG is a quantitative tear sheet.
+- The run audit exports the exact rule, score, observed events and available execution records. Fixed turnover charges and volume impact are reported separately.
+
 ## R4.5.5: Benchmark transparency and sharing
 
 - Rival inspection separates five pending provider slots from the hand-authored squads actually played. No provider sampling or model results are claimed without a capture.

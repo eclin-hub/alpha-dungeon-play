@@ -1,8 +1,8 @@
 <!doctype html>
-<html lang="fr"><head>
+<html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="dark">
 <meta name="description" content="Rejoue une règle sur des bougies OHLC(V) et des signaux datés. Import local, frais et glissement simulés, sans données inventées ni classement.">
-<title>Alpha Dungeon · Replay historique</title>
+<title>Alpha Dungeon · Historical Replay</title>
 <link rel="canonical" href="https://eclin-hub.github.io/alpha-dungeon-play/replay.html">
 <meta property="og:type" content="website">
 <meta property="og:locale" content="fr_FR">
@@ -20,42 +20,42 @@
 <meta name="twitter:description" content="Rejoue une règle sur des bougies OHLC(V) et des signaux datés. Import local, frais et glissement simulés, sans données inventées ni classement.">
 <meta name="twitter:image" content="https://eclin-hub.github.io/alpha-dungeon-play/social-card.png">
 <meta name="twitter:image:alt" content="Trois cartes de stratégie et des courbes de capital. Illustration Alpha Dungeon ; aucun résultat historique.">
-<link rel="stylesheet" href="./rogue-616c07fa4737216f.css"><link rel="stylesheet" href="./rogue-ec150d53753afb6b.css">
-<script defer src="./rogue-c8f06ff4ff03af0a.js"></script>
+<link rel="stylesheet" href="./rogue-5e37d8b3921e8919.css"><link rel="stylesheet" href="./rogue-ec150d53753afb6b.css">
+<script>(()=>{try{const e=document.documentElement,q=new URLSearchParams(location.search),t=q.get('tone');if(t==='institutional'||t!=='fintwit'&&localStorage.getItem('alpha-dungeon.tone.v1')==='institutional'){e.dataset.tone='institutional';e.dataset.toneBoot='';}}catch{}})();</script><style>html[data-tone-boot] .tone-control{visibility:hidden}</style><script defer src="./rogue-8a3e0962a30c37c0.js"></script>
 </head>
 <body class="rogue replay">
 <main class="shell">
-<header class="mast"><a class="brand" href="./">◈ Alpha Dungeon</a><span class="phase">REPLAY / LOCAL</span><a class="ghost" href="./">Daily &amp; Gauntlet</a></header>
-<section class="hero replay-hero"><p class="eyebrow">MARCHÉ HISTORIQUE · HORS CLASSEMENT</p><h1>Rejoue le marché.</h1><p>Charge tes bougies et les données datées de ta stratégie. Si un signal manque, le test s’arrête : aucun substitut n’est inventé.</p></section>
+<header class="mast"><a class="brand" href="./">◈ Alpha Dungeon</a><span class="phase">REPLAY / LOCAL</span><a class="ghost" href="./">Daily &amp; Gauntlet</a><div class="locale-toggle" role="group" aria-label="Language / Langue"><button type="button" class="ghost" id="replayEn" aria-label="English" aria-pressed="true">EN</button><button type="button" class="ghost" id="replayFr" aria-label="Français" aria-pressed="false">FR</button></div><div class="tone-control"><button class="ghost" id="toneToggle" type="button" aria-pressed="false" aria-label="Toggle Institutional Mode">🔓</button><span class="tone-status" id="toneStatus" role="status">X Arena</span></div></header>
+<section class="hero replay-hero"><p class="eyebrow"><span data-replay-fr="MARCHÉ HISTORIQUE · HORS CLASSEMENT">HISTORICAL MARKET · UNRANKED</span></p><h1><span data-replay-fr="Rejoue le marché.">Replay the market.</span></h1><p><span data-replay-fr="Charge tes bougies et les données datées de ta stratégie. Si un signal manque, le test s’arrête : aucun substitut n’est inventé.">Load your bars and timestamped strategy data. The test stops if a signal is missing; no data is made up.</span></p></section>
 <form id="replayForm" class="strategy replay-form">
- <h2>1. Données</h2>
- <label for="dataset">Fichier JSON ou CSV OHLC(V)</label>
+ <h2><span data-replay-fr="1. Données">1. Data</span></h2>
+ <label for="dataset"><span data-replay-fr="Fichier JSON ou CSV OHLC(V)">JSON or OHLC(V) CSV file</span></label>
  <input id="dataset" type="file" accept=".json,.csv,application/json,text/csv">
- <p id="fileStatus" role="status">Aucune donnée chargée. Les fichiers restent dans cet onglet. Le bouton Coinbase ne transmet aucun fichier.</p>
- <div class="rank-actions"><button type="button" class="ghost" id="replayCoinbase">Charger 96 h BTC–USD (Coinbase)</button><button type="button" class="ghost" id="replaySample">Essai fictif (format uniquement)</button></div>
- <details><summary>Format des données et des signaux</summary>
- <p>Un CSV doit indiquer les heures UTC et les colonnes open, high, low, close et volume si la règle l’utilise. Un JSON permet d’ajouter des signaux horodatés, par exemple funding, cote ou spread. Voir le <a href="./replay-format.html">guide de format</a>.</p></details>
- <h2>2. Règle et exécution</h2>
- <label for="replayRule">Règle d’exposition (−1 à +1)</label>
+ <p id="fileStatus" role="status"><span data-replay-fr="Aucune donnée chargée. Les fichiers restent dans cet onglet. Le bouton Coinbase ne transmet aucun fichier.">No data loaded. Files stay in this tab. The Coinbase button does not upload files.</span></p>
+ <div class="rank-actions"><button type="button" class="ghost" id="replayCoinbase"><span data-replay-fr="Charger 96 h BTC–USD (Coinbase)">Load 96 hours of BTC–USD (Coinbase)</span></button><button type="button" class="ghost" id="replaySample"><span data-replay-fr="Essai fictif (format uniquement)">Fictional sample (format only)</span></button></div>
+ <details><summary><span data-replay-fr="Format des données et des signaux">Data and signal format</span></summary>
+ <p><span data-replay-fr="Un CSV doit indiquer les heures UTC et les colonnes open, high, low, close et volume si la règle l’utilise. Un JSON permet d’ajouter des signaux horodatés, par exemple funding, cote ou spread. Voir le ">A CSV must include UTC timestamps and open, high, low and close columns, plus volume if the rule uses it. JSON can include timestamped signals such as funding, odds, or spread. See the </span><a href="./replay-format.html"><span data-replay-fr="guide de format">format guide</span></a>.</p></details>
+ <h2><span data-replay-fr="2. Règle et exécution">2. Rule and execution</span></h2>
+ <label for="replayRule"><span data-replay-fr="Règle d’exposition (−1 à +1)">Exposure rule (−1 to +1)</span></label>
  <input type="text" id="replayRule" aria-describedby="replayRuleStatus" required maxlength="480" spellcheck="false" autocapitalize="off" autocomplete="off" value="volume > volume_sma(20) &amp;&amp; close > sma(20) ? 0.5 : 0">
  <p id="replayRuleStatus" class="note rule-state" role="status"></p>
- <p class="note">Prix OHLC, <code>volume</code>, <code>volume_sma(n)</code>, indicateurs de Forge et noms des signaux du fichier. Décision à la clôture, exécution à l’ouverture suivante.</p>
+ <p class="note"><span data-replay-fr="Prix OHLC, ">OHLC prices, </span><code>volume</code>, <code>volume_sma(n)</code><span data-replay-fr=", indicateurs de Forge et noms des signaux du fichier. Décision à la clôture, exécution à l’ouverture suivante.">, Forge indicators, and signal names from the file. Decide at close; execute at the next open.</span></p>
  <div class="cost-grid">
-  <label>Frais par unité de rotation (pb)<input id="replayFee" type="number" min="0" max="1000" step="0.1" value="5" required></label>
-  <label>Glissement fixe (pb)<input id="replaySlip" type="number" min="0" max="1000" step="0.1" value="2" required></label>
-  <label>Âge maximal des signaux (min)<input id="replayAge" type="number" min="0" max="525600" step="1" value="0" required></label>
+  <label><span data-replay-fr="Frais par unité de rotation (pb)">Fees per unit of turnover (bps)</span><input id="replayFee" type="number" min="0" max="1000" step="0.1" value="5" required></label>
+  <label><span data-replay-fr="Glissement fixe (pb)">Fixed slippage (bps)</span><input id="replaySlip" type="number" min="0" max="1000" step="0.1" value="2" required></label>
+  <label><span data-replay-fr="Âge maximal des signaux (min)">Maximum signal age (min)</span><input id="replayAge" type="number" min="0" max="525600" step="1" value="0" required></label>
  </div>
- <label class="funding-option"><input id="replayFunding" type="checkbox"> Appliquer les règlements de funding du JSON</label>
- <p class="note">0 minute exige un signal au même instant que la décision. Un short sur le jeu de données spot est un modèle, pas un emprunt réel. Le spread importé ne devient pas un coût automatiquement.</p>
- <button class="primary" type="submit" id="replayRun" disabled>Lancer le replay</button>
+ <label class="funding-option"><input id="replayFunding" type="checkbox"><span data-replay-fr=" Appliquer les règlements de funding du JSON"> Apply funding settlements from JSON</span></label>
+ <p class="note"><span data-replay-fr="0 minute exige un signal au même instant que la décision. Un short sur le jeu de données spot est un modèle, pas un emprunt réel. Le spread importé ne devient pas un coût automatiquement.">A zero-minute limit requires a signal timestamped at the decision time. Shorting a spot dataset is simulated, not actual borrowing. An imported spread is not automatically charged as a cost.</span></p>
+ <button class="primary" type="submit" id="replayRun" disabled><span data-replay-fr="Lancer le replay">Run replay</span></button>
  <p id="replayError" role="alert"></p>
 </form>
 <section class="results" id="replayResult" hidden aria-labelledby="replayTitle">
- <h2 id="replayTitle">Résultat du replay</h2><p id="resultSource" class="note"></p>
+ <h2 id="replayTitle"><span data-replay-fr="Résultat du replay">Replay results</span></h2><p id="resultSource" class="note"></p>
  <div class="metrics" id="replayMetrics"></div>
- <svg id="replayChart" class="trace" viewBox="0 0 640 160" preserveAspectRatio="none" role="img" aria-label="Courbes du capital net et brut"><path class="bench"></path><path class="player"></path></svg>
- <p class="note">Vert : capital net. Gris : même suite de positions, hors coûts modélisés.</p>
- <button class="ghost" type="button" id="exportReplay">Exporter le résultat JSON</button>
+ <svg id="replayChart" class="trace" viewBox="0 0 640 160" preserveAspectRatio="none" role="img" aria-label="Net and gross equity curves" data-replay-aria-fr="Courbes du capital net et brut"><path class="bench"></path><path class="player"></path></svg>
+ <p class="note"><span data-replay-fr="Vert : capital net. Gris : même suite de positions, hors coûts modélisés.">Green: net equity. Gray: the same position sequence without modeled costs.</span></p>
+ <button class="ghost" type="button" id="exportReplay"><span data-replay-fr="Exporter le résultat JSON">Export result JSON</span></button>
 </section>
 </main>
 </body></html>

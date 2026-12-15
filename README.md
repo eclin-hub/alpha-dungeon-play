@@ -1,4 +1,4 @@
-# Alpha Dungeon · R4.5.5
+# Alpha Dungeon · R4.6.0
 
 **Same market. Same fees. Outtrade the ghost.** A browser roguelike for trading rules.
 Pick a tutorial rule, run the Daily, and race five reference rivals on the same simulated tape.
@@ -7,7 +7,12 @@ Pick a tutorial rule, run the Daily, and race five reference rivals on the same 
 
 [![Six seconds of Alpha Dungeon](assets/rogue-demo.gif)](https://eclin-hub.github.io/alpha-dungeon-play/) · [MP4](assets/rogue-demo.mp4)
 
-[Institutional Gauntlet](https://eclin-hub.github.io/alpha-dungeon-play/?mode=gauntlet) · [Historical Replay](https://eclin-hub.github.io/alpha-dungeon-play/replay.html)
+[Gauntlet: 80-event deck](https://eclin-hub.github.io/alpha-dungeon-play/?mode=gauntlet) · [Classic Ironman](https://eclin-hub.github.io/alpha-dungeon-play/?mode=gauntlet&rules=Ironman) · [Historical Replay](https://eclin-hub.github.io/alpha-dungeon-play/replay.html)
+
+The standard view is the unlocked X Arena. Use the header padlock or a
+[formal review link](https://eclin-hub.github.io/alpha-dungeon-play/?tone=institutional)
+for institutional terminology and a clean PDF-style PNG tear sheet. Copy and
+presentation change; signals, prices, costs and scoring do not.
 
 ## Play
 
@@ -15,16 +20,21 @@ Pick a tutorial rule, run the Daily, and race five reference rivals on the same 
 - **Expedition**: four rooms and 1,008 ticks, with its own local daily entry.
 - **Practice**: replay any board, experiment, or race a challenger. The score card labels Practice.
 - **Ghost**: share the exact seed and rule as a link. The challenge conceals the rule in the interface until after the run. The link still contains the rule and any nickname you supplied.
-- **Institutional Gauntlet**: ten local campaign floors, volume-driven trading costs, broker contracts, and exact-tick liquidation. [Institutional floor rules](GAUNTLET-G2.md). The [original Gauntlet](https://eclin-hub.github.io/alpha-dungeon-play/?mode=gauntlet&rules=G1) remains separate.
+- **Gauntlet G3**: ten floors, 20 persistent regimes and 60 possible breaking-news shocks. Draft a headwind between floors, survive the surprises, or choose **Classic Ironman** to run the same baseline without either event type. [How G3 works](GAUNTLET-G3.md). [Institutional G2](https://eclin-hub.github.io/alpha-dungeon-play/?mode=gauntlet&rules=G2) and the [original G1](https://eclin-hub.github.io/alpha-dungeon-play/?mode=gauntlet&rules=G1) keep separate saves and rules.
 - **Historical Replay**: import local OHLC(V) and timestamped signals to replay one rule with explicit fees and slippage. Missing inputs fail the run rather than being filled in. Replay is unranked; it does not change your Daily or Gauntlet progress.
 
 ## Market rules
 
 - **Daily R3/R4 and Expedition:** synthetic scenarios. A rule sees only data through the last known close and position state. Daily R4 offers (since R4.5.4) explicitly synthetic candle and volume proxies derived from that close history, with original closes unchanged. Archived R3 stays close-only. Orders fill at the next close, and absolute target turnover costs 30 bp per sleeve, including exits. A full short-to-long flip uses two units. No financing is modeled here.
-- **Institutional Gauntlet (G2):** seeded synthetic OHLCV, next-open execution, and separate broker commission, square-root volume impact (recent volatility × √participation) and short borrow. These costs are modeled, not a quote or a capacity forecast.
+- **Gauntlet (G2/G3):** seeded synthetic OHLCV, next-open execution, and separate broker commission, square-root volume impact (recent volatility × √participation) and short borrow. G3 starts with a positive baseline drift and allows scenario-dependent shifts in drift, volatility and liquidity. The fictional headlines are not news and the costs are not a quote or a capacity forecast.
 - **Historical Replay:** decisions use observed bars and available timestamped signals; orders fill at the next open with the enabled simulated costs. No mode places real orders.
 
 Scores and streaks are stored locally. This is not a trusted global leaderboard; anyone can inspect the browser code and seed. The rivals are hand-authored **reference strategies**, not model results. The [benchmark ledger](BENCHMARK.md) tracks pending captures separately; G2 has two volume-aware references. Daily share links replay the same ghost; Gauntlet share links open the campaign, not an exact replay. Grades and [Alpha Scores](ALPHA-SCORE.md) reflect this game, not investment performance or an employer affiliation. X score cards report net performance, cash fees, and the gross−net gap separately.
+
+**Export Run JSON** downloads a local audit with the strategy, seed, observed
+events, score and cost attribution. Review it before sharing: it includes the
+exact rule. The audit distinguishes individual execution receipts from
+per-tick aggregates where archived modes do not expose individual fills.
 
 ## Alpha Score
 
@@ -34,8 +44,8 @@ and clear the risk gates below. Missing annualization means no score.
 | Rule set | Min. Sharpe | Min. profit factor | Max. drawdown | Drawdown penalty starts above |
 | --- | ---: | ---: | ---: | ---: |
 | R4 Daily / Expedition | 1.00 | 1.50 | 8% | 3% |
-| G2, one or two contract assets | 0.85 | 1.35 | 14% | 6% |
-| G2, three or more contract assets | 1.15 | 1.50 | 7% | 3.5% |
+| G2/G3, one or two assets | 0.85 | 1.35 | 14% | 6% |
+| G2/G3, three or more assets | 1.15 | 1.50 | 7% | 3.5% |
 
 With drawdowns expressed as fractions and `Smin`, `PFmin`, `DDstart` from the
 table, a qualifying run scores
@@ -44,7 +54,7 @@ Here `DD20` is the worst drawdown within 20 ticks; rivals count only on strict
 wins at basis-point precision. A failed gate scores
 `floor(clamp(120 × max(0,Sharpe) × min(PF,2) × exp(−15×DD), 0, 999))`.
 Passing the gates does not guarantee 1,000 points and is not the same as
-clearing a G2 campaign floor.
+clearing a campaign floor. G3 can apply a disclosed score modifier from an active regime; Ironman never does.
 
 ## Your Rule
 
@@ -72,14 +82,17 @@ contributor guide](CONTRIBUTING.md). The public review scores the 30 prior
 complete UTC dates, not a real-market holdout or proof of trading edge.
 
 ```sh
+npm run build
 npm test
 npm run validate
 npm run community
+npm run balance
 ```
 
-Open `site/index.html` beside its fingerprinted CSS and JS. See
+Open `dist/index.html` beside its fingerprinted CSS and JS. See
 [BALANCE.md](BALANCE.md), [CHANGELOG.md](CHANGELOG.md) and [LICENSE](LICENSE).
-This repository contains the playable build and community runner; the full development suite lives in the source repository.
+The public Pages repository contains the playable build and community runner;
+development changes live in the separate source repository.
 
 **Roadmap:** real-device checks, accessible animation alternatives, and
 provenance-backed competitions only if genuine run receipts become available.

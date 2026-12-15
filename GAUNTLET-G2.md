@@ -1,6 +1,7 @@
 # Institutional Gauntlet (G2)
 
-G2 is the default campaign. The [archived G1 arcade](https://eclin-hub.github.io/alpha-dungeon-play/?mode=gauntlet&rules=G1)
+[G2 remains playable as an archived campaign](https://eclin-hub.github.io/alpha-dungeon-play/?mode=gauntlet&rules=G2);
+the default is [G3](GAUNTLET-G3.md). The [archived G1 arcade](https://eclin-hub.github.io/alpha-dungeon-play/?mode=gauntlet&rules=G1)
 retains its own saves, physics and card status. The Daily, ghost compatibility
 and [historical Replay](https://eclin-hub.github.io/alpha-dungeon-play/replay.html)
 remain separate. No real orders are placed.
