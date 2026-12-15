@@ -1,5 +1,21 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="dark"><meta name="description" content="A daily quantitative roguelike. Run one rule, race five fictional AI presets, and see what survives 30 bps."><title>Alpha Dungeon · Daily Arena</title>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="dark"><meta name="description" content="Play a daily quant roguelike. Run a trading rule, race a ghost, and see what survives 30 bps in simulated execution costs."><title>Alpha Dungeon · Daily Arena</title>
+<link rel="canonical" href="https://eclin-hub.github.io/alpha-dungeon-play/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Alpha Dungeon">
+<meta property="og:url" content="https://eclin-hub.github.io/alpha-dungeon-play/">
+<meta property="og:title" content="Alpha Dungeon | Outtrade the Ghost">
+<meta property="og:description" content="Play a daily quant roguelike. Run a trading rule, race a ghost, and see what survives 30 bps in simulated execution costs.">
+<meta property="og:image" content="https://eclin-hub.github.io/alpha-dungeon-play/social-card.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Three tarot strategy cards and three glowing equity curves on a dark terminal, with the headline Outtrade the ghost.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Alpha Dungeon | Outtrade the Ghost">
+<meta name="twitter:description" content="Play a daily quant roguelike. Run a trading rule, race a ghost, and see what survives 30 bps in simulated execution costs.">
+<meta name="twitter:image" content="https://eclin-hub.github.io/alpha-dungeon-play/social-card.png">
+<meta name="twitter:image:alt" content="Three tarot strategy cards and three glowing equity curves on a dark terminal, with the headline Outtrade the ghost.">
 <style>/* ALPHA DUNGEON / Field console */
 :root {
   color-scheme: dark;
@@ -812,6 +828,63 @@ body.rogue, .rogue {
   }
   .rogue .particle-deck { display: none; }
 }
+
+/* Launch polish: room links, ceremonial relics and high-contrast live tape. */
+.dungeon-map { --map-gap: .45rem; gap: var(--map-gap); }
+.dungeon-map .map-node { position: relative; }
+.map-node:not(:last-child)::after {
+  content: ""; position: absolute; z-index: 1;
+  width: calc(var(--map-gap) + 2px); height: 2px; left: 100%; top: 50%;
+  background: repeating-linear-gradient(90deg, #5b6275 0 2px, transparent 2px 3px);
+}
+.map-node:is([data-node-state=clear],[data-node-state=cracked])::after { background: var(--node-tint); }
+.map-node[data-node-state=cracked] {
+  background: linear-gradient(117deg, transparent 46%, #ff2a5faa 47% 48%, transparent 49%), #27141f;
+}
+.combat .trace .bench { stroke: #9cabc0; stroke-dasharray: 6 6; opacity: .8; }
+.bench-legend { --legend-color: #9cabc0; }
+.bench-legend::before { border-top-style: dashed; }
+.combat .trace .player { stroke: #00ff9d; stroke-width: 3.2px; filter: drop-shadow(0 0 3px #00ff9d70); }
+.combat #playerSpark { fill: #00ff9d; filter: drop-shadow(0 0 4px #00ff9d); animation: spark-pulse 1.15s ease-in-out infinite; }
+.combat[data-under=true] .trace .player { stroke: #ff2a5f; filter: drop-shadow(0 0 3px #ff2a5faa); }
+.combat[data-under=true] #playerSpark { fill: #ff2a5f; filter: drop-shadow(0 0 4px #ff2a5f); }
+@keyframes spark-pulse { 50% { opacity: .48; } }
+.combat[data-impact=true] { box-shadow: inset 0 0 44px #ff2a5f55, 0 0 15px #ff2a5f55; }
+.particle-deck .fee-float { color: #ffb6c8; border-color: #ff2a5f; background: #210c16d9; animation-duration: .53s; }
+.rival-card { min-height: 7rem; display: grid; align-content: start; gap: .28rem; text-align: center; }
+.rival-card .sigil { margin: 0 auto; color: var(--foil); }
+.rival-card[data-stamp]:not([data-stamp=""]) { filter: saturate(.52); }
+.rival-card[data-stamp]:not([data-stamp=""])::after {
+  display: inline-block; justify-self: center; margin-top: 0;
+  border: 2px double #ff789b; color: #ffe2eb; background: #2a0f1cea;
+  transform: rotate(-8deg); box-shadow: 0 0 7px #ff2a5f55;
+  animation: rival-stamp .24s cubic-bezier(.15,.83,.5,1.3) both;
+}
+@keyframes rival-stamp { from { opacity: 0; transform: scale(1.65) rotate(-17deg); } }
+.rival-card[data-stamp="FEE DONOR"]::after { border-color: #ffb000; color: #ffe29b; }
+.relic-deck:not(:empty) { display: flex; flex-wrap: wrap; gap: .4rem; margin-block: .6rem; }
+.relic-card {
+  --foil: #ffb000; min-height: 3rem; padding: .36rem .56rem;
+  display: flex; gap: .35rem; align-items: center; color: #ffdc93; font: 820 .73rem/1.2 var(--mono);
+  background: linear-gradient(145deg, #312219, #11131b 68%);
+}
+#post[data-winner=true] .badge { color: #ffb000; }
+@media (max-width: 460px) {
+  .dungeon-map { --map-gap: .28rem; }
+  .rival-deck { grid-template-columns: repeat(3,minmax(0,1fr)); gap: .32rem; }
+  .rival-card { padding: .34rem .18rem; min-height: 5.2rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .combat #playerSpark,.rival-card[data-stamp]:not([data-stamp=""])::after { animation: none; }
+}
+/* Phase headings receive programmatic focus, not a clickable focus outline. */
+.rogue h1[tabindex="-1"]:focus { outline: none; }
+.benchmark-entry { display: grid; grid-template-columns: minmax(0,1fr); align-items: start; gap: .34rem; }
+.benchmark-entry .benchmark-status {
+  justify-self: start; max-width: 100%; padding: .18rem .32rem; border: 1px solid #aa8748;
+  color: #ffdf97; font: 800 .72rem/1.2 var(--mono);
+}
+.benchmark-entry .benchmark-status[data-status=verified] { color: #84ffb7; border-color: #399565; }
 </style></head>
 <body class="rogue">
 <main class="shell">
@@ -828,7 +901,7 @@ body.rogue, .rogue {
  <form id="strategy" class="strategy"><label for="expression" class="eyebrow" data-label="oneLine">YOUR RULE</label><div class="strategy-row"><input id="expression" placeholder="close > sma(20)" type="text" maxlength="160" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="primary" data-label="run">Run arena</button></div><p id="activeBuild" class="muted"></p><p id="loadError" role="alert"></p></form>
  <div id="equippedDeck" class="equipped-deck" hidden></div>
  <details id="forge" class="forge"><summary data-label="forge">Open Forge</summary><p class="muted" data-label="forgeHint">Build a rule with past prices and position state. A cloned squad keeps every sleeve and rule.</p><div id="forgeEditor"></div></details>
- <div class="rank-actions"><button type="button" class="ghost" data-inspect data-label="inspectAi">Inspect AI Squads</button></div><p class="note" data-label="disclaimer">Five local reference squads. Blind provider runs pending. Same seed and fees for every contender.</p>
+ <div class="rank-actions"><button type="button" class="ghost" data-inspect data-label="inspectAi">Inspect AI Squads</button></div><p class="note" data-label="disclaimer">Same synthetic tape and fees for every contender.</p>
  <a href="classic.html" class="classic-link" data-label="classic">Play Classic AD1 / D1</a>
 </section>
 <section id="arena" hidden aria-labelledby="arenaTitle">
@@ -847,7 +920,7 @@ body.rogue, .rogue {
  <div class="results"><h2 data-label="rankings">AI preset ladder</h2><p class="muted" data-label="rankNote">Same seed, same rules, same fees. Ties use net return rounded to 1 bp.</p><div id="rankRows"></div><p id="mostFees" class="note"></p><button type="button" class="ghost" data-inspect data-label="inspectAi">Inspect AI Squads</button></div>
  <div class="results"><h2 data-label="regimes">Regimes revealed</h2><div id="regimeRows"></div><p id="badgeReason" class="note"></p></div>
 </section>
-<dialog id="inspect" class="inspect" aria-labelledby="inspectTitle"><div class="rank-actions"><h2 id="inspectTitle" data-label="inspectAi">Inspect AI Squads</h2><button class="ghost" type="button" id="closeInspect" data-label="close">Close</button></div><div class="proof-section"><p data-label="proposed">Proposed one-shot prompt. No provider receipt has been received.</p><details><summary data-label="viewPrompt">View the exact protocol prompt</summary><pre id="prompt"></pre><p id="promptHash"></p></details></div><div id="inspectSquads"></div></dialog>
+<dialog id="inspect" class="inspect" aria-labelledby="inspectTitle"><div class="rank-actions"><h2 id="inspectTitle" data-label="inspectAi">Inspect AI Squads</h2><button class="ghost" type="button" id="closeInspect" data-label="close">Close</button></div><div class="proof-section"><p data-label="proposed">Pinned system prompt for the one-shot protocol. See each slot for capture status.</p><details><summary data-label="viewPrompt">View the exact protocol prompt</summary><pre id="prompt"></pre><p id="promptHash"></p></details></div><div id="inspectSquads"></div></dialog>
 </main>
 <script>(function(root){
 'use strict';
@@ -1325,7 +1398,7 @@ if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.Rogu
 const PRECEDENCE=Object.freeze(['survivor','slayer','overfit','fees']);
 const definitions={
  survivor:['TAIL RISK SURVIVOR','The validated crash occurred; the position survived and maximum drawdown was strictly below 10%.'],
- slayer:['AI SLAYER','Strictly beat at least four of the five hand-authored presets after rounding the net return to the nearest basis point.'],
+ slayer:['AI SLAYER','Strictly beat at least four of the five rivals after rounding the net return to the nearest basis point.'],
  overfit:['OVERFIT TOURIST','The same setup was profitable at 6 bp and lost money at the actual higher fee. This is fee sensitivity, not proof of overfitting.'],
  fees:['FEE DONOR','Fees paid were positive and exceeded the positive portion of the gross return.']
 };
@@ -1368,7 +1441,7 @@ function setEnabled(value){
  return on;
 }
 // Invoke this synchronously in a click/tap handler; do not unlock on hover.
-function unlock(){
+function unlock(cue){
  if(!on)return false;
  try{
   const Audio=root.AudioContext||root.webkitAudioContext;if(!Audio)return false;
@@ -1378,8 +1451,12 @@ function unlock(){
    const data=noise.getChannelData(0);for(let i=0;i<data.length;i++)data[i]=Math.random()*2-1;
    voices=0;lastAny=-Infinity;for(const name of Object.keys(last))delete last[name];
   }
-  if(ctx.state!=='running'&&!resuming){
-   resuming=true;Promise.resolve(ctx.resume()).catch(()=>{}).finally(()=>{resuming=false;});
+  if(ctx.state==='running'){if(cue)play(cue);}
+  else if(!resuming){
+   resuming=true;
+   // Call resume in the gesture stack; only the sound waits for it.
+   let resume;try{resume=ctx.resume();}catch(e){resuming=false;return false;}
+   Promise.resolve(resume).then(()=>{if(cue)play(cue);}).catch(()=>{}).finally(()=>{resuming=false;});
   }
   return true;
  }catch{return false;}
@@ -1413,10 +1490,10 @@ function play(kind){
  lastAny=now;last[kind]=now;
  const t=now+.004;
  try{switch(kind){
-  case 'hover':tone(t,.035,.036,770,485);break;
+  case 'hover':grit(t,.022,.04,3800);tone(t,.035,.036,770,485);break;
   case 'click':grit(t,.043,.125,2700);tone(t,.057,.12,245,102,'triangle');break;
   case 'fee':grit(t,.054,.086,3900);tone(t+.006,.085,.141,1330,820,'triangle');break;
-  case 'hit':tone(t,.164,.25,106,38);grit(t,.083,.15,780);break;
+  case 'hit':tone(t,.164,.25,90,35);grit(t,.083,.15,780);break;
   case 'overtake':tone(t,.11,.128,620,740);tone(t+.054,.12,.143,940,1020);break;
   case 'clear':tone(t,.17,.13,392,410);tone(t+.067,.19,.15,587,623,'triangle');break;
   case 'win':[523.25,659.25,783.99].forEach((f,i)=>tone(t+i*.044,.29-i*.033,.165,f,f*1.03,i===0?'triangle':'sine'));break;
@@ -1461,6 +1538,16 @@ function link(rooms){
 function replay(E,market,sleeves,opts){
  return link(market.map(room=>reduceRoom(sleeves.map(({weight,decide})=>({weight,result:E.replay(room,decide,opts)})))));
 }
+// Playback only. Neither reveal pacing nor rival stamps change the simulation.
+function closeRace(tick,total,playerNAV,rivalNAV){
+ return Number.isInteger(tick)&&tick>=0&&tick<total&&total-tick<=25&&
+  Number.isFinite(playerNAV)&&Number.isFinite(rivalNAV)&&Math.abs(playerNAV-rivalNAV)<=.015+1e-12;
+}
+function rivalStamp(netNAV,peakNAV,grossNAV,previous=''){
+ const candidate=netNAV<=0?'LIQUIDATED':1-netNAV/peakNAV>.25?'REKT':grossNAV-netNAV>.10+1e-12?'FEE DONOR':'';
+ const priority={'':0,'FEE DONOR':1,REKT:2,LIQUIDATED:3};
+ return priority[candidate]>(priority[previous]??0)?candidate:previous;
+}
 function badge(player,ai,reference,probe=null){
  const advantage=player.net-reference.net;
  if(probe&&advantagesFlip(advantage,probe.net-probe.referenceNet))
@@ -1474,7 +1561,7 @@ function badge(player,ai,reference,probe=null){
  return advantage>0?{id:'runner',name:'BENCHMARK BREAKER',explain:'Finished ahead of the net buy-and-hold curve.'}:{id:'runner',name:'DUNGEON RUNNER',explain:'Completed the simulated run.'};
 }
 function advantagesFlip(a,b){return a>=.01&&b<=-.01;}
-const api={bps,rank,reduceRoom,link,replay,badge};if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.RogueLadder=api;
+const api={bps,rank,reduceRoom,link,replay,badge,closeRace,rivalStamp};if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.RogueLadder=api;
 })(typeof globalThis==='undefined'?this:globalThis);
 </script><script>(function(root){
 'use strict';
@@ -1482,8 +1569,8 @@ const WIDTH=1200,HEIGHT=675,COAL='#111511',IVORY='#f5efe3',ORANGE='#ff684a',DIM=
 const EMERALD='#56e6a3',CRIMSON='#ff6c91',CYAN='#61e5ff';
 const SANS='system-ui,-apple-system,"Segoe UI",sans-serif',MONO='ui-monospace,Menlo,Consolas,monospace';
 const COPY={
- en:{mode:'ROGUE EXAM',net:'NET RETURN',risk:'MAX DRAWDOWN',fees:'FEES BURNED',feesBase:'of initial NAV',feeDrag:'FEE DRAG (30 BPS)',feeDragBase:'gross return − net return',beat:'Beat',reference:'BUY & HOLD',rank:'AI LADDER RANK',presets:'AI PRESETS',tie:'TIED',play:'REPLAY THE EXAM',sim:'ticks · synthetic market',title:'ROGUE RUN',foil:'NET EQUITY',you:'YOU',ghost:'GHOST'},
- fr:{mode:'ÉPREUVE ROGUE',net:'RENDEMENT NET',risk:'BAISSE MAXIMALE',fees:'FRAIS PAYÉS',feesBase:'du capital initial',feeDrag:'COÛT DES FRAIS (30 PB)',feeDragBase:'rendement brut − rendement net',beat:'A battu',reference:'ACHAT-CONSERVATION',rank:'CLASSEMENT IA',presets:'BOTS IA',tie:'EX ÆQUO',play:'REJOUER L’ÉPREUVE',sim:'ticks · marché fictif',title:'PARTIE ROGUE',foil:'CAPITAL NET',you:'TOI',ghost:'FANTÔME'}
+ en:{mode:'ROGUE EXAM',net:'NET RETURN',risk:'MAX DRAWDOWN',fees:'FEES BURNED',feesBase:'of initial NAV',feeDrag:'FEE DRAG (30 BPS)',feeDragBase:'gross return − net return',beat:'Beat',reference:'BUY & HOLD',rank:'AI LADDER RANK',presets:'AI PRESETS',referenceOnly:'REFERENCE PRESETS',mixedRoster:'MIXED ROSTER',tie:'TIED',play:'REPLAY THE EXAM',sim:'ticks · synthetic market',title:'ROGUE RUN',foil:'NET EQUITY',you:'YOU',ghost:'GHOST'},
+ fr:{mode:'ÉPREUVE ROGUE',net:'RENDEMENT NET',risk:'BAISSE MAXIMALE',fees:'FRAIS PAYÉS',feesBase:'du capital initial',feeDrag:'COÛT DES FRAIS (30 PB)',feeDragBase:'rendement brut − rendement net',beat:'A battu',reference:'ACHAT-CONSERVATION',rank:'CLASSEMENT IA',presets:'BOTS IA',referenceOnly:'PRESETS DE RÉF.',mixedRoster:'CLASSEMENT MIXTE',tie:'EX ÆQUO',play:'REJOUER L’ÉPREUVE',sim:'ticks · marché fictif',title:'PARTIE ROGUE',foil:'CAPITAL NET',you:'TOI',ghost:'FANTÔME'}
 };
 function integer(x,min,max,field){
  if(!Number.isSafeInteger(x)||x<min||x>max)throw new RangeError('Invalid '+field+'.');
@@ -1549,7 +1636,7 @@ function validate(input){
  if(input.tied!==undefined&&typeof input.tied!=='boolean')throw new RangeError('Invalid tie flag.');
  const benchBps=input.benchBps==null?null:integer(input.benchBps,-10000,999999,'benchmark bps');
  const beat=Array.isArray(input.beat)?input.beat.slice(0,2).map(x=>bounded(x,25,'')).filter(Boolean).join(' · '):bounded(input.beat,54,'');
- return {lang,tag,ticks,netBps,drawdownBps,feeBps,feeDragBps,beat,rank,total,tied:!!input.tied,benchBps,
+ return {lang,tag,ticks,netBps,drawdownBps,feeBps,feeDragBps,referenceOnly:input.referenceOnly===true,mixedRoster:input.mixedRoster===true,beat,rank,total,tied:!!input.tied,benchBps,
   curve:equityCurve(input.curve,'net equity curve'),ghostCurve:equityCurve(input.ghostCurve,'ghost equity curve'),
   title:bounded(input.title,42,COPY[lang].title),presetLabel:bounded(input.presetLabel,26,''),url:cleanURL(input.url,tag)};
 }
@@ -1626,8 +1713,9 @@ function equityFoil(c,d,t,ink){
  if(d.ghostCurve)type(c,t.ghost,l+101,y+h-11,w-115,MONO,17,CYAN,800);
 }
 function paint(c,d,img){
- const t=COPY[d.lang],hasDrag=d.feeDragBps!==null,chart=!!(d.curve||d.ghostCurve);
+ const t=COPY[d.lang],hasDrag=d.feeBps===null&&d.feeDragBps!==null,chart=!!(d.curve||d.ghostCurve);
  const chartInk=d.netBps<0?CRIMSON:EMERALD;
+ const roster=d.referenceOnly?t.referenceOnly:d.mixedRoster?t.mixedRoster:t.presets;
  sigil(c,img,chart);
  if(chart)equityFoil(c,d,t,chartInk);
  c.strokeStyle='#7b6e59';c.lineWidth=1;c.strokeRect(21.5,21.5,1157,632);
@@ -1638,11 +1726,11 @@ function paint(c,d,img){
  type(c,t.net,49,236,630,MONO,31,DIM,800);
  type(c,percent(d.netBps,true,d.lang),41,361,chart?556:737,SANS,124,d.netBps<0?(chart?CRIMSON:ORANGE):IVORY,950);
  box(c,936,161,217,190,'#20271ce8');
- line(c,936,161,1153,161,ORANGE,2);
+ line(c,936,161,1153,161,d.rank===1&&!d.tied?'#ffb000':ORANGE,2);
  type(c,t.rank,950,199,196,MONO,28,DIM,800);
  type(c,d.rank+'/'+d.total,946,269,199,SANS,73,IVORY,900);
- type(c,d.tied?t.tie:t.presets,951,303,192,MONO,25,ORANGE,850);
- type(c,d.presetLabel||(d.tied?t.presets:''),951,332,192,MONO,22,DIM,750);
+ type(c,d.tied?t.tie:roster,951,303,192,MONO,25,ORANGE,850);
+ type(c,d.presetLabel||(d.tied?roster:''),951,332,192,MONO,22,DIM,750);
  if(d.beat){
   const prefix=d.beat.toLowerCase().startsWith(t.beat.toLowerCase()+' ')?'':t.beat+' ';
   type(c,prefix+d.beat,48,387,856,SANS,32,DIM,750,24);
@@ -1694,21 +1782,22 @@ if(typeof module!=='undefined'&&module.exports)module.exports=api;
 else root.RogueScore=api;
 })(typeof globalThis==='undefined'?this:globalThis);
 </script>
-<script id="ai-benchmarks" type="application/json">[{"label":"GPT-6.3 Astra","thesis":"Diversify regime-sensitive sleeves and cut exposure when drawdown breaches a preset limit.","squad":{"name":"GPT-6.3 Astra","provenance":"hand-authored fictional presets; not outputs of the named models and not measured AI performance.","sleeves":[{"weight":0.6,"rules":[{"when":[{"metric":"dd","op":">=","value":0.12}],"target":0},{"when":[{"metric":"return","op":">","value":0.014,"window":12}],"target":0.85},{"when":[{"metric":"return","op":"\u003c","value":-0.026,"window":12}],"target":-0.45}],"otherwise":"cash"},{"weight":0.4,"rules":[{"when":[{"metric":"return","op":">","value":0.007,"window":5},{"metric":"volatility","op":"\u003c","value":0.035,"window":12}],"target":0.4}],"otherwise":"cash"}]},"metadata":{"status":"reference_fixture","provider":"OpenAI","requested_model_id":"gpt-6.3-astra","model_id":null,"temperature":null,"requested_temperature":0,"blind_prompt_hash":"92dcb57685db3d1876e858f945c7b469287ee5b0b804869cba7d19bb39f756ea","request_id":null,"response_sha256":null}},{"label":"Claude Fable 5.2","thesis":"Use disciplined state exits and only size up when the tape confirms direction.","squad":{"name":"Claude Fable 5.2","provenance":"hand-authored fictional presets; not outputs of the named models and not measured AI performance.","sleeves":[{"weight":0.72,"rules":[{"when":[{"metric":"trade_pnl","op":"\u003c","value":-0.04}],"target":0},{"when":[{"metric":"rsi","op":"\u003c","value":36,"window":9},{"metric":"volatility","op":"\u003c","value":0.06,"window":9}],"target":0.55},{"when":[{"metric":"rsi","op":">","value":57,"window":9}],"target":0}],"otherwise":"hold"},{"weight":0.28,"rules":[{"when":[{"metric":"rsi","op":">","value":75,"window":12}],"target":-0.25}],"otherwise":"cash"}]},"metadata":{"status":"reference_fixture","provider":"Anthropic","requested_model_id":"claude-fable-5-2","model_id":null,"temperature":null,"requested_temperature":0,"blind_prompt_hash":"92dcb57685db3d1876e858f945c7b469287ee5b0b804869cba7d19bb39f756ea","request_id":null,"response_sha256":null}},{"label":"Gemini 4 Carbon","thesis":"Blend slower trend signals with a separate reversal sleeve.","squad":{"name":"Gemini 4 Carbon","provenance":"hand-authored fictional presets; not outputs of the named models and not measured AI performance.","sleeves":[{"weight":0.52,"rules":[{"when":[{"metric":"breakoutGap","op":">","value":0.003,"window":12},{"metric":"volatility","op":">","value":0.012,"window":8}],"target":0.8}],"otherwise":"cash"},{"weight":0.48,"rules":[{"when":[{"metric":"return","op":"\u003c","value":-0.02,"window":7},{"metric":"volatility","op":">","value":0.017,"window":7}],"target":-0.6}],"otherwise":"cash"}]},"metadata":{"status":"reference_fixture","provider":"Google","requested_model_id":"gemini-4-carbon","model_id":null,"temperature":null,"requested_temperature":0,"blind_prompt_hash":"92dcb57685db3d1876e858f945c7b469287ee5b0b804869cba7d19bb39f756ea","request_id":null,"response_sha256":null}},{"label":"Grok 4.7","thesis":"React quickly to asymmetric price moves with long and short rules.","squad":{"name":"Grok 4.7","provenance":"hand-authored fictional presets; not outputs of the named models and not measured AI performance.","sleeves":[{"weight":1,"rules":[{"when":[{"metric":"bars_in_trade","op":">=","value":6}],"target":0},{"when":[{"metric":"trade_pnl","op":"\u003c","value":-0.052}],"target":0},{"when":[{"metric":"return","op":">","value":0.023,"window":4}],"target":1},{"when":[{"metric":"return","op":"\u003c","value":-0.023,"window":4}],"target":-0.85}],"otherwise":"hold"}]},"metadata":{"status":"reference_fixture","provider":"Grok Build","requested_model_id":null,"model_id":null,"temperature":null,"requested_temperature":0,"blind_prompt_hash":"92dcb57685db3d1876e858f945c7b469287ee5b0b804869cba7d19bb39f756ea","request_id":null,"response_sha256":null}},{"label":"DeepSeek V4.1","thesis":"Use volatility and price action to decide when to take risk or sit in cash.","squad":{"name":"DeepSeek V4.1","provenance":"hand-authored fictional presets; not outputs of the named models and not measured AI performance.","sleeves":[{"weight":0.45,"rules":[{"when":[{"metric":"return","op":">","value":0.013,"window":18},{"metric":"dd","op":"\u003c","value":0.08}],"target":0.6}],"otherwise":"cash"},{"weight":0.35,"rules":[{"when":[{"metric":"return","op":"\u003c","value":-0.019,"window":14},{"metric":"rsi","op":"\u003c","value":46,"window":14}],"target":-0.45}],"otherwise":"cash"},{"weight":0.2,"rules":[{"when":[{"metric":"rsi","op":"\u003c","value":31,"window":7},{"metric":"volatility","op":"\u003c","value":0.043,"window":14}],"target":0.25}],"otherwise":"cash"}]},"metadata":{"status":"reference_fixture","provider":"DeepSeek","requested_model_id":null,"model_id":null,"temperature":null,"requested_temperature":0,"blind_prompt_hash":"92dcb57685db3d1876e858f945c7b469287ee5b0b804869cba7d19bb39f756ea","request_id":null,"response_sha256":null}}]</script>
-<script id="blind-prompt" type="application/json">{"text":"You are submitting one frozen strategy to Alpha Dungeon, a synthetic-market risk and transaction-cost benchmark. The goal is to make a robust, interpretable strategy that can outperform passive buy-and-hold after costs while controlling drawdown and turnover. You receive only the Forge interface below. Do not ask for data, use tools, assume future information, or provide variant strategies. Submit exactly one answer without follow-up requests.\n\nReturn a single JSON object with exactly two keys: \"thesis\" and \"squad\". Do not use Markdown fences, comments, envelopes, or extra fields. \"thesis\" is a nonempty plain-text explanation in English, at most 1200 characters, including the main failure mode. \"squad\" is an object containing exactly \"name\" (nonempty string, at most 80 characters) and \"sleeves\" (1 to 3 objects). Never put provider, model, date, provenance, or performance claims in the squad.\n\nEach sleeve has exactly \"weight\", \"rules\", and \"otherwise\". Its weight is a finite number greater than zero and at most one; all sleeve weights together must sum to one. Each sleeve has 1 to 8 ordered rules. The first matching rule sets the target. \"otherwise\" must be \"cash\" (target zero) or \"hold\" (retain the available prior signed position within the supported bounds). Each rule has exactly \"when\" (1 to 4 conditions), \"join\" (\"all\" for AND, \"any\" for OR), and \"target\" (a finite exposure between -1 and 1 inclusive; negative is short, zero is cash, positive is long). A sleeve's decision uses its own state; weights are fixed across sleeves. Positions adjust to target and simulated trading costs apply to executed notional.\n\nEach condition is either {\"metric\":\"return\",\"window\":8,\"op\":\">\",\"value\":0.012} or {\"metric\":\"dd\",\"op\":\">=\",\"value\":0.10}. The only operators are \"\u003c\", \"\u003c=\", \">\", \">=\", \"==\". Compare one metric to a finite numeric constant, not another indicator; there are no scripts, arithmetic expressions, or nested rule groups. The following indicators require an integer \"window\" from 2 to 20 inclusive:\n- \"sma\": simple moving average of prior closes, in the same units as close.\n- \"ema\": exponential moving average of prior closes, in the same units as close.\n- \"return\": signed simple return over the window; 0.02 means 2%.\n- \"rsi\": 0-to-100 relative strength from signed changes over the window.\n- \"volatility\": population standard deviation of simple one-bar returns over the window; 0.02 means 2%.\n- \"breakoutGap\": last known close divided by the maximum of the preceding window, minus one.\n\nThe following state metrics must not include \"window\":\n- \"close\": last close known before the fill.\n- \"pos\": prior marked signed position fraction within the sleeve.\n- \"bars_in_trade\": number of bars on the current uninterrupted long or short side, zero when flat.\n- \"trade_pnl\": signed return since entering the current side, zero when flat.\n- \"dd\" or \"peak_dd\": nonnegative drawdown fraction from the previous equity peak, measured at the last known close.\n\nAn unavailable or non-finite metric makes its condition false. Every rule sees only the state and closes available before its fill; there are no future, scenario-identity, or cross-sleeve inputs. Percentage-like metrics use decimal fractions except RSI. For example, a valid single sleeve could use a drawdown cash rule first and a momentum rule second, with cash as its fallback. Design your own one-shot submission rather than asking to inspect any evaluation material.\n","sha256":"92dcb57685db3d1876e858f945c7b469287ee5b0b804869cba7d19bb39f756ea"}</script><script>(function(){
+<script id="ai-benchmarks" type="application/json">{"protocol":{"version":"1.0","prompt_sha256":"92dcb57685db3d1876e858f945c7b469287ee5b0b804869cba7d19bb39f756ea","attempts":1,"blind_to_seeds":true,"friction_bps":30},"models":[{"id":"gpt-6.3-astra","display_name":"GPT-6.3 Astra","provider":"OpenAI","status":"pending_preset","compiled_at":null,"sampling_applied":"Not run; omit temperature for the Astra reasoning endpoint.","thesis":"Diversify regime-sensitive sleeves and cut exposure when drawdown breaches a preset limit.","raw_response":null,"squad":{"name":"GPT-6.3 Astra","provenance":"hand-authored fictional presets; not outputs of the named models and not measured AI performance.","sleeves":[{"weight":0.6,"rules":[{"when":[{"metric":"dd","op":">=","value":0.12}],"target":0},{"when":[{"metric":"return","op":">","value":0.014,"window":12}],"target":0.85},{"when":[{"metric":"return","op":"\u003c","value":-0.026,"window":12}],"target":-0.45}],"otherwise":"cash"},{"weight":0.4,"rules":[{"when":[{"metric":"return","op":">","value":0.007,"window":5},{"metric":"volatility","op":"\u003c","value":0.035,"window":12}],"target":0.4}],"otherwise":"cash"}]},"receipt":null},{"id":"claude-fable-5-2","display_name":"Claude Fable 5.2","provider":"Anthropic","status":"pending_preset","compiled_at":null,"sampling_applied":"Not run; use provider default. Non-default temperature is rejected.","thesis":"Use disciplined state exits and only size up when the tape confirms direction.","raw_response":null,"squad":{"name":"Claude Fable 5.2","provenance":"hand-authored fictional presets; not outputs of the named models and not measured AI performance.","sleeves":[{"weight":0.72,"rules":[{"when":[{"metric":"trade_pnl","op":"\u003c","value":-0.04}],"target":0},{"when":[{"metric":"rsi","op":"\u003c","value":36,"window":9},{"metric":"volatility","op":"\u003c","value":0.06,"window":9}],"target":0.55},{"when":[{"metric":"rsi","op":">","value":57,"window":9}],"target":0}],"otherwise":"hold"},{"weight":0.28,"rules":[{"when":[{"metric":"rsi","op":">","value":75,"window":12}],"target":-0.25}],"otherwise":"cash"}]},"receipt":null},{"id":"gemini-4-carbon","display_name":"Gemini 4 Carbon","provider":"Google","status":"pending_preset","compiled_at":null,"sampling_applied":"Not run; use provider default. Custom temperature is ignored.","thesis":"Blend slower trend signals with a separate reversal sleeve.","raw_response":null,"squad":{"name":"Gemini 4 Carbon","provenance":"hand-authored fictional presets; not outputs of the named models and not measured AI performance.","sleeves":[{"weight":0.52,"rules":[{"when":[{"metric":"breakoutGap","op":">","value":0.003,"window":12},{"metric":"volatility","op":">","value":0.012,"window":8}],"target":0.8}],"otherwise":"cash"},{"weight":0.48,"rules":[{"when":[{"metric":"return","op":"\u003c","value":-0.02,"window":7},{"metric":"volatility","op":">","value":0.017,"window":7}],"target":-0.6}],"otherwise":"cash"}]},"receipt":null},{"id":"grok-4.7","display_name":"Grok 4.7","provider":"xAI","status":"pending_preset","compiled_at":null,"sampling_applied":"Not run; the endpoint documents temperature 0 as valid.","thesis":"React quickly to asymmetric price moves with long and short rules.","raw_response":null,"squad":{"name":"Grok 4.7","provenance":"hand-authored fictional presets; not outputs of the named models and not measured AI performance.","sleeves":[{"weight":1,"rules":[{"when":[{"metric":"bars_in_trade","op":">=","value":6}],"target":0},{"when":[{"metric":"trade_pnl","op":"\u003c","value":-0.052}],"target":0},{"when":[{"metric":"return","op":">","value":0.023,"window":4}],"target":1},{"when":[{"metric":"return","op":"\u003c","value":-0.023,"window":4}],"target":-0.85}],"otherwise":"hold"}]},"receipt":null},{"id":"deepseek-flash","display_name":"DeepSeek V4.1","provider":"DeepSeek","status":"pending_preset","compiled_at":null,"sampling_applied":"Not run; temperature 0 is supported with thinking disabled.","thesis":"Use volatility and price action to decide when to take risk or sit in cash.","raw_response":null,"squad":{"name":"DeepSeek V4.1","provenance":"hand-authored fictional presets; not outputs of the named models and not measured AI performance.","sleeves":[{"weight":0.45,"rules":[{"when":[{"metric":"return","op":">","value":0.013,"window":18},{"metric":"dd","op":"\u003c","value":0.08}],"target":0.6}],"otherwise":"cash"},{"weight":0.35,"rules":[{"when":[{"metric":"return","op":"\u003c","value":-0.019,"window":14},{"metric":"rsi","op":"\u003c","value":46,"window":14}],"target":-0.45}],"otherwise":"cash"},{"weight":0.2,"rules":[{"when":[{"metric":"rsi","op":"\u003c","value":31,"window":7},{"metric":"volatility","op":"\u003c","value":0.043,"window":14}],"target":0.25}],"otherwise":"cash"}]},"receipt":null}]}</script>
+<script id="blind-prompt" type="application/json">{"text":"You are submitting one frozen strategy to Alpha Dungeon, a synthetic-market risk and transaction-cost benchmark. The goal is to make a robust, interpretable strategy that can outperform passive buy-and-hold after costs while controlling drawdown and turnover. You receive only the Forge interface below. Do not ask for data, use tools, assume future information, or provide variant strategies. Submit exactly one answer without follow-up requests.\n\nReturn a single JSON object with exactly two keys: \"thesis\" and \"squad\". Do not use Markdown fences, comments, envelopes, or extra fields. \"thesis\" is a nonempty plain-text explanation in English, at most 1200 characters, including the main failure mode. \"squad\" is an object containing exactly \"name\" (nonempty string, at most 80 characters) and \"sleeves\" (1 to 3 objects). Never put provider, model, date, provenance, or performance claims in the squad.\n\nEach sleeve has exactly \"weight\", \"rules\", and \"otherwise\". Its weight is a finite number greater than zero and at most one; all sleeve weights together must sum to one. Each sleeve has 1 to 8 ordered rules. The first matching rule sets the target. \"otherwise\" must be \"cash\" (target zero) or \"hold\" (retain the available prior signed position within the supported bounds). Each rule has exactly \"when\" (1 to 4 conditions), \"join\" (\"all\" for AND, \"any\" for OR), and \"target\" (a finite exposure between -1 and 1 inclusive; negative is short, zero is cash, positive is long). A sleeve's decision uses its own state; weights are fixed across sleeves. Positions adjust to target and simulated trading costs apply to executed notional.\n\nEach condition is either {\"metric\":\"return\",\"window\":8,\"op\":\">\",\"value\":0.012} or {\"metric\":\"dd\",\"op\":\">=\",\"value\":0.10}. The only operators are \"\u003c\", \"\u003c=\", \">\", \">=\", \"==\". Compare one metric to a finite numeric constant, not another indicator; there are no scripts, arithmetic expressions, or nested rule groups. The following indicators require an integer \"window\" from 2 to 20 inclusive:\n- \"sma\": simple moving average of prior closes, in the same units as close.\n- \"ema\": exponential moving average of prior closes, in the same units as close.\n- \"return\": signed simple return over the window; 0.02 means 2%.\n- \"rsi\": 0-to-100 relative strength from signed changes over the window.\n- \"volatility\": population standard deviation of simple one-bar returns over the window; 0.02 means 2%.\n- \"breakoutGap\": last known close divided by the maximum of the preceding window, minus one.\n\nThe following state metrics must not include \"window\":\n- \"close\": last close known before the fill.\n- \"pos\": prior marked signed position fraction within the sleeve.\n- \"bars_in_trade\": number of bars on the current uninterrupted long or short side, zero when flat.\n- \"trade_pnl\": signed return since entering the current side, zero when flat.\n- \"dd\" or \"peak_dd\": nonnegative drawdown fraction from the previous equity peak, measured at the last known close.\n\nAn unavailable or non-finite metric makes its condition false. Every rule sees only the state and closes available before its fill; there are no future, scenario-identity, or cross-sleeve inputs. Percentage-like metrics use decimal fractions except RSI. For example, a valid single sleeve could use a drawdown cash rule first and a momentum rule second, with cash as its fallback. Design your own one-shot submission rather than asking to inspect any evaluation material.\n","sha256":"92dcb57685db3d1876e858f945c7b469287ee5b0b804869cba7d19bb39f756ea","summary":{"verified":0,"total":5,"allVerified":false}}</script><script>(function(){
 'use strict';
 const E=RogueEngine,L=RogueLadder,F=RogueLoadout;
 const $=id=>document.getElementById(id);
 const canon='https://eclin-hub.github.io/alpha-dungeon-play/';
-const benchmarkRecords=JSON.parse($('ai-benchmarks').textContent);
+const manifest=JSON.parse($('ai-benchmarks').textContent),benchmarkRecords=manifest.models;
 const squads=benchmarkRecords.map(row=>F.validate(row.squad));
 const protocol=JSON.parse($('blind-prompt').textContent);
+const referenceOnly=protocol.summary.verified===0,mixedRoster=protocol.summary.verified>0&&!protocol.summary.allVerified;
 if(squads.length!==5)throw Error('Exactly five preset squads are required');
 const words={
  blind:['BLIND SEED','GRAINE À L’AVEUGLE'],headline:['Outtrade the ghost.','Bats le fantôme.'],loadIntro:['Zero lookahead. 30 bps on turnover. Outtrade five rivals on today’s blind market.','Aucun prix futur. 30 pb sur la rotation. Bats cinq rivaux sur le marché du jour.'],mode:['Run mode','Mode de jeu'],presets:['Quick presets','Stratégies rapides'],daily:['Daily · 252 ticks','Daily · 252 ticks'],expedition:['Expedition · 1,008 ticks','Expédition · 1 008 ticks'],
  trend:['Trend Follower','Suivi de tendance'],trendTip:['Ride the tape','Suivre le mouvement'],revert:['Mean Reversion','Retour à la moyenne'],revertTip:['Fade the move','Jouer le retour'],breakout:['Vol Breakout','Cassure de volatilité'],breakoutTip:['Chase the break','Suivre la cassure'],
  oneLine:['YOUR RULE','TA RÈGLE'],run:['Run arena','Lancer le duel'],forge:['Open Forge','Ouvrir la Forge'],forgeHint:['Build a rule using past prices and position state. A cloned squad keeps every sleeve and rule.','Crée une règle à partir des prix passés et de la position. Une escouade clonée conserve toutes ses règles.'],metric:['Metric','Indicateur'],window:['Window','Fenêtre'],compare:['Compare','Comparer'],threshold:['Threshold','Seuil'],exposure:['Target exposure','Exposition cible'],otherwise:['Otherwise','Sinon'],long:['+100% long','+100 % acheteur'],halfLong:['+50% long','+50 % acheteur'],cash:['0% cash','0 % liquide'],halfShort:['−50% short','−50 % vendeur'],short:['−100% short','−100 % vendeur'],cashOpt:['Cash','Liquidités'],hold:['Keep exposure','Maintenir la cible'],equip:['Equip rule','Équiper la règle'],
- disclaimer:['Five local reference squads · provider receipts pending. Same seed and fees for every contender.','Cinq escouades de référence · preuves fournisseurs en attente. Même graine et mêmes frais pour tous.'],classic:['Classic AD1 / D1','Classique AD1 / D1'],tick:['TICK','TICK'],net:['NET RETURN','RENDEMENT NET'],aiRank:['AI RANK','RANG IA'],arenaTitle:['The arena','L’arène'],postTitle:['Post-Mortem','Débrief'],loadout:['Back to Loadout','Revenir à la préparation'],rankings:['AI preset ladder','Classement des escouades IA'],rankNote:['Same seed, same rules, same fees. Ties use net return rounded to 1 bp.','Même graine, mêmes règles, mêmes frais. Les ex æquo sont calculés au point de base près.'],regimes:['Regimes revealed','Régimes révélés'],poster:['X score card','Carte de score pour X'],makeCard:['Create PNG','Créer le PNG'],download:['Download PNG','Télécharger le PNG'],copy:['Copy ghost link','Copier le lien fantôme'],inspectAi:['Inspect AI Squads','Inspecter les escouades IA'],close:['Close','Fermer'],playback:['Playback speed','Vitesse de lecture'],instant:['Instant','Instantané'],legendYou:['Your squad','Ton escouade'],legendBench:['Buy & Hold','Achat-conservation'],shareX:['Share on X','Partager sur X'],proposed:['Proposed one-shot prompt. No provider receipt has been received.','Prompt one-shot prévu. Aucune preuve fournisseur reçue.'],viewPrompt:['View the exact protocol prompt','Voir le prompt exact du protocole'],shareWarning:['The ghost link contains your strategy. Share it only if you want others to see it.','Le lien du fantôme contient ta stratégie. Partage-le seulement si tu veux la rendre lisible.']
+ disclaimer:['Five local reference squads · provider receipts pending. Same seed and fees for every contender.','Cinq escouades de référence · preuves fournisseurs en attente. Même graine et mêmes frais pour tous.'],classic:['Classic AD1 / D1','Classique AD1 / D1'],tick:['TICK','TICK'],net:['NET RETURN','RENDEMENT NET'],aiRank:['AI RANK','RANG IA'],arenaTitle:['The arena','L’arène'],postTitle:['Post-Mortem','Débrief'],loadout:['Back to Loadout','Revenir à la préparation'],rankings:['AI preset ladder','Classement des escouades IA'],rankNote:['Same seed, same Forge schema and fees. Ties use net return rounded to 1 bp.','Même graine, même schéma Forge et mêmes frais. Les ex æquo sont calculés au point de base près.'],regimes:['Regimes revealed','Régimes révélés'],poster:['X score card','Carte de score pour X'],makeCard:['Create PNG','Créer le PNG'],download:['Download PNG','Télécharger le PNG'],copy:['Copy ghost link','Copier le lien fantôme'],inspectAi:['Inspect AI Squads','Inspecter les escouades IA'],close:['Close','Fermer'],playback:['Playback speed','Vitesse de lecture'],instant:['Instant','Instantané'],legendYou:['Your squad','Ton escouade'],legendBench:['Buy & Hold','Achat-conservation'],shareX:['Share on X','Partager sur X'],proposed:['Pinned system prompt for the one-shot protocol. See each slot for capture status.','Prompt système du protocole à un essai. Chaque escouade indique son statut.'],viewPrompt:['View the exact protocol prompt','Voir le prompt exact du protocole'],shareWarning:['The ghost link contains your strategy. Share it only if you want others to see it.','Le lien du fantôme contient ta stratégie. Partage-le seulement si tu veux la rendre lisible.']
 };
 const envLabels={
  bull:['Steady Bull','Hausse régulière','An upward drift through shallow pullbacks.','Une hausse progressive avec de petits replis.'],
@@ -1795,7 +1884,20 @@ function mountForge(){
   $('strategy').querySelector('button').focus();
  },onError:msg=>{$('loadError').textContent=msg;}});
 }
+function disclosureText(){
+ const {allVerified,verified,total}=protocol.summary;
+ const legacy=day.id.startsWith('R2:');
+ if(allVerified&&!legacy)return tr(
+  'Verified one-shot runs compiled blind by each model using the exact same Forge schema. Executed deterministically on '+
+   (day.date===new Date().toISOString().slice(0,10)?"today's seed":"this run's seed")+' at 30 bps turnover friction.',
+  'Un essai à l’aveugle vérifié par modèle, avec le même schéma Forge. Rejeu déterministe à 30 pb sur la rotation.'
+ );
+ const origin=verified===0?tr('Five local reference squads · no model output captured.','Cinq escouades de référence · aucune sortie de modèle capturée.'):
+  tr(verified+' verified model captures · '+(total-verified)+' slots use reference presets.',verified+' sorties vérifiées · '+(total-verified)+' presets de référence.');
+ return origin+' '+(legacy?tr('Legacy R2 notional friction.','Friction notionnelle historique R2.'):tr('Same seed and 30 bps turnover friction for everyone.','Même graine et 30 pb sur la rotation pour tous.'));
+}
 function drawLoad(){
+ $('loadout').querySelector('[data-label="disclaimer"]').textContent=disclosureText();
  $('dayStamp').textContent=day.date+' UTC';
  $('modeDaily').setAttribute('aria-pressed',String(!exp));$('modeExp').setAttribute('aria-pressed',String(exp));
  $('activeBuild').textContent=equipped?tr('Equipped: ','Équipée : ')+equipped.name+tr(' · typing a rule overrides it.',' · une ligne saisie est prioritaire.'):tr('Paste a rule, choose a card, or leave blank for cash.','Colle une règle, choisis une carte ou laisse vide pour rester en liquidités.');
@@ -1815,7 +1917,7 @@ function setLanguage(l){
 }
 $('sfx').onclick=()=>{
  const enabled=!RogueSynth.enabled();RogueSynth.setEnabled(enabled);
- if(enabled){RogueSynth.unlock();RogueSynth.play('click');}
+ if(enabled)RogueSynth.unlock('click');
  $('sfx').textContent=enabled?'SFX ON':'SFX OFF';$('sfx').setAttribute('aria-pressed',String(enabled));
 };
 $('expression').onpaste=e=>{
@@ -1842,20 +1944,20 @@ function planFor(config){
 }
 function fire(kind){
  if(phase!=='loadout')return;
- RogueSynth.unlock();RogueSynth.play('click');$('loadError').textContent='';
+ RogueSynth.unlock('click');$('loadError').textContent='';
  try{
   const config=choose(kind),plan=planFor(config),rooms=markets(day.seed,exp);
   const opts={turnover:day.id.startsWith('R3:')?'target':'notional',feeBps:30};
   const player=L.replay(E,rooms,plan,opts);player.feeBps=30;
-  const ais=squads.map(s=>({s,result:L.replay(E,rooms,F.compileSleeves(s),opts)}));
+  const ais=squads.map((s,i)=>({s,label:benchmarkRecords[i].display_name,result:L.replay(E,rooms,F.compileSleeves(s),opts)}));
   const reference=L.replay(E,rooms,[{weight:1,decide:()=>1}],opts);
   const ranking=L.rank(player.net,ais.map(x=>x.result.net));
   const top=ais.slice().sort((a,b)=>b.result.net-a.result.net)[0];
-  const ghost=challengerPlan?{s:{name:tr('Challenger','Adversaire')},result:L.replay(E,rooms,planFor(challengerPlan),opts)}:top;
+  const ghost=challengerPlan?{label:tr('Challenger','Adversaire'),result:L.replay(E,rooms,planFor(challengerPlan),opts)}:top;
   let at6=null;
   if(player.net<0){at6=L.replay(E,rooms,plan,{...opts,feeBps:6});at6.feeBps=6;}
   const crashIndex=rooms.findIndex(r=>r.id==='crash');
-  const crash=crashIndex<0?null:{occurred:true,survived:player.roomStats[crashIndex].survived,maxDD:player.roomStats[crashIndex].maxDD};
+  const crash=!exp||crashIndex<0?null:{occurred:true,survived:player.roomStats[crashIndex].survived,maxDD:player.roomStats[crashIndex].maxDD};
   const facts=RogueBadges.analyze({player,ais,at6,crash,comparison:reference});
   report={player,ais,reference,rooms:rooms.map(x=>x.id),ranking,top,ghost,config,challenger:!!challengerPlan,
    badge:facts.primary||{id:'runner',name:'DUNGEON RUNNER',explain:'Completed the simulated run.'},badges:facts.badges,tag:day.id+(exp?':X':''),target};
@@ -1870,10 +1972,17 @@ const glyphs=[
  ['M16 3l12 13-12 13L4 16zM16 8l7 8-7 8-7-8z'],
  ['M4 20h6l4-13 4 22 4-15h6']
 ];
+function logicGlyph(value){
+ const counts=[/return|sma|ema/g,/rsi|revert/g,/volatility|breakout/g,/peak_dd|trade_pnl|\bdd\b/g,/bars_in_trade|pos|cash/g]
+   .map(expr=>(value.match(expr)||[]).length);
+ const high=Math.max(...counts);return high?counts.indexOf(high):hashText(value)%glyphs.length;
+}
 function sigil(value,kind){
  const holder=elem('span',undefined,'sigil'),svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
  svg.setAttribute('viewBox','0 0 32 32');svg.setAttribute('aria-hidden','true');
- const path=document.createElementNS(svg.namespaceURI,'path');path.setAttribute('d',glyphs[kind??hashText(value)%glyphs.length][0]);path.setAttribute('fill','none');path.setAttribute('stroke','currentColor');path.setAttribute('stroke-width','2');path.setAttribute('stroke-linecap','round');path.setAttribute('stroke-linejoin','round');svg.append(path);holder.append(svg);return holder;
+ const path=document.createElementNS(svg.namespaceURI,'path');path.setAttribute('d',glyphs[kind??logicGlyph(value)][0]);path.setAttribute('fill','none');path.setAttribute('stroke','currentColor');path.setAttribute('stroke-width','2');path.setAttribute('stroke-linecap','round');path.setAttribute('stroke-linejoin','round');svg.append(path);
+ const pip=document.createElementNS(svg.namespaceURI,'circle');pip.setAttribute('cx',String(5+11*(hashText(value)%3)));pip.setAttribute('cy','29');pip.setAttribute('r','1');pip.setAttribute('fill','currentColor');pip.setAttribute('opacity','.65');svg.append(pip);
+ holder.append(svg);return holder;
 }
 function tilt(card){
  if(matchMedia('(prefers-reduced-motion: reduce)').matches||!matchMedia('(hover:hover) and (pointer:fine)').matches)return;
@@ -1906,54 +2015,56 @@ function paintSpeed(){document.querySelectorAll('[data-speed]').forEach(b=>b.set
 document.querySelectorAll('[data-speed]').forEach(b=>b.onclick=()=>{speed=Number(b.dataset.speed);paintSpeed();RogueSynth.play('click');});
 function makeRivals(ais){
  const deck=$('rivalDeck');deck.replaceChildren();
- return ais.map(({s,result})=>{
-  const card=elem('article',undefined,'rival-card tarot'),sig=sigil(JSON.stringify(s.sleeves)),name=elem('span',s.name,'rival-name'),net=elem('strong',pct(0),'rival-value'),st=elem('span','','sr-only');
-  card.append(sig,name,net,st);card.dataset.stamp='';deck.append(card);
+ const label=elem('h2',tr('Rival deck','Deck adverse'),'sr-only');deck.append(label);
+ return ais.map(({s,label,result},i)=>{
+
+  const card=elem('article',undefined,'rival-card tarot'),sig=sigil(JSON.stringify(s.sleeves)),name=elem('span',label,'rival-name'),net=elem('strong',pct(0),'rival-value'),st=elem('span','','sr-only');
+  card.append(sig,name,net,st);card.dataset.stamp='';card.style.setProperty('--foil',['#00e5ff','#bfa5ff','#ffb000','#ff6c91','#00ff9d'][i]);deck.append(card);tilt(card);
   return {card,net,st,result,peak:1,stamp:''};
  });
 }
 function animate(r){
  const id=++runId,total=r.player.equity.length-1,duration=exp?11000:4000;
  const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
- let frameTime=performance.now(),virtual=0,last=0,peak=1,crossed10=false,crossed20=false,hideCue=0,scene=-1,paid=0,feeAnim=null,shake=null,above=false;
+ let frameTime=performance.now(),virtual=0,last=0,peak=1,crossed10=false,crossed20=false,hideCue=0,scene=-1,paid=0,feeAnim=null,shake=null,above=false,low=.99,high=1.01;
  const pl=r.player.equity,gh=r.ghost.result.equity,bh=r.reference.equity,ai=r.ais.map(x=>x.result.equity);
  const rival=makeRivals(r.ais);
  reached=0;completed=0;
  $('combatEvent').textContent='';$('progressBar').style.width='0%';
  for(const key of ['playerLine','ghostLine','benchLine'])$(key).setAttribute('d','');
  $('particles').replaceChildren();$('playerSpark').setAttribute('visibility','hidden');
- $('ghostName').textContent=tr('Ghost: ','Fantôme : ')+r.ghost.s.name;
+ $('ghostName').textContent=tr('Ghost: ','Fantôme : ')+r.ghost.label;
  setPhase('arena');paintSpeed();renderMap();
  function hit(now){
-  if(reduced||speed===0)return;
+  if(speed===0)return;
+  RogueSynth.play('hit');if(reduced)return;
   const combat=$('combat');
   if(shake)shake.cancel();
   /* Movement on the arena body only, not the HUD or controls. */
   shake=combat.animate([{transform:'translateX(0)'},{transform:'translateX(-4px)'},{transform:'translateX(4px)'},{transform:'translateX(-2px)'},{transform:'translateX(0)'}],{duration:150,easing:'ease-out'});
   combat.dataset.impact='true';hideCue=now+310;
-  RogueSynth.play('hit');
  }
  function particle(klass,text,x,y,i=0){
   if(reduced||speed===0)return;
-  const deck=$('particles');if(deck.childElementCount>=64)deck.firstElementChild.remove();
+  const deck=$('particles');if(deck.childElementCount>=144)deck.firstElementChild.remove();
   const el=elem('span',text,klass);el.setAttribute('aria-hidden','true');
-  Object.entries({'--x':x+'%','--y':y+'%','--dx':((i%5-2)*9)+'px','--dy':(-18-(i%4)*8)+'px'}).forEach(([k,v])=>el.style.setProperty(k,v));
+  Object.entries({'--x':x+'%','--y':y+'%','--dx':(klass==='spark'?((i%7)-3)*8:((i%5)-2)*9)+'px','--dy':(-18-(i%4)*8)+'px','--spark-color':i%2?'#00ff9d':'#00e5ff'}).forEach(([k,v])=>el.style.setProperty(k,v));
   el.addEventListener('animationend',()=>el.remove(),{once:true});deck.append(el);
  }
  function frame(now){
   if(id!==runId)return;
-  const near=total-last<=25&&Math.abs(pl[last]-r.top.result.equity[last])<=.015;
+  const near=L.closeRace(last,total,pl[last],gh[last]);
   virtual+=Math.min(50,Math.max(0,now-frameTime))*Math.max(1,speed)*(near?.5:1);frameTime=now;
   const fraction=reduced||speed===0?1:Math.min(1,virtual/duration),tick=Math.min(total,Math.floor(total*fraction)),current=r.player.endpoints.findIndex(e=>tick<=e);
   if(current!==scene){
    const old=scene;scene=current;reached=current;completed=current;$('combat').dataset.scene=String(current);
    $('arenaRoom').textContent=tr('ROOM ','SALLE ')+(current+1)+' / '+r.rooms.length+' · '+(exp?tr(...roomsTitle[current]):tr('REGIME CLASSIFIED','RÉGIME MASQUÉ'));
-   renderMap();if(old>=0&&r.player.roomStats[old]?.survived)RogueSynth.play('clear');
+   renderMap();if(speed!==0&&old>=0&&r.player.roomStats[old]?.survived)RogueSynth.play('clear');
   }
   $('tick').textContent=ni(tick)+' / '+ni(total);$('liveNet').textContent=pct(pl[tick]-1);
   const rk=L.rank(pl[tick]-1,ai.map(x=>x[tick]-1));$('liveRank').textContent=rk.rank+' / '+rk.total+(rk.tied?' ≈':'');
-  const p=pl.slice(0,tick+1),g=gh.slice(0,tick+1),b=bh.slice(0,tick+1),lo=Math.min(.99,...p,...g,...b),hi=Math.max(1.01,...p,...g,...b);
-  const ox=i=>18+884*i/total,oy=y=>260-224*(y-lo)/(hi-lo);
+  for(let i=last+1;i<=tick;i++){low=Math.min(low,pl[i],gh[i],bh[i]);high=Math.max(high,pl[i],gh[i],bh[i]);}
+  const ox=i=>18+884*i/total,oy=y=>260-224*(y-low)/(high-low);
   const step=Math.max(1,Math.floor(tick/260)),draw=arr=>{
    const f=i=>ox(i).toFixed(2)+' '+oy(arr[i]).toFixed(2);let z='M'+f(0);for(let i=step;i<tick;i+=step)z+='L'+f(i);return tick?z+'L'+f(tick):z;
   };
@@ -1967,17 +2078,15 @@ function animate(r){
     peak=Math.max(peak,pl[i]);const d=1-pl[i]/peak,jump=pl[i-1]>0?1-pl[i]/pl[i-1]:0;
     if(jump>.025||!crossed10&&d>=.10||!crossed20&&d>=.20){hits=true;crossed10=d>=.10||crossed10;crossed20=d>=.20||crossed20;}
     const f=r.player.feesByBar[i]||0;paid+=f;
-    if(f>0){if(feeEvents++<14){const [x,y]=coord(i);particle('fee-float','−'+(f*10000<.01?'<0.01':(f*10000).toFixed(2))+' bp',x,y,i);}}
+    if(f>0){feeEvents++;const [x,y]=coord(i),amt=f*10000;particle('fee-float',amt<.01?'−<0.01 bp':'−'+amt.toFixed(2)+' bp',x,y,i);}
     const nowAbove=pl[i]>gh[i]+1e-10;if(nowAbove&&!above){
      overtakes++;if(overtakes===1){const [x,y]=coord(i);for(let j=0;j<7;j++)particle('spark','',x,y,j);}
     }
     above=nowAbove;
     rival.forEach(entry=>{
      const x=entry.result.equity[i];entry.peak=Math.max(entry.peak,x);
-     const dd=1-x/entry.peak,drag=entry.result.gross[i]-x;
-     const stamp=x<=0?'LIQUIDATED':dd>.25?'REKT':drag>.10?'FEE DONOR':'';
-     const level={'':0,'FEE DONOR':1,REKT:2,LIQUIDATED:3};
-     if(level[stamp]>level[entry.stamp]){entry.stamp=stamp;entry.card.dataset.stamp=stamp;entry.st.textContent=stamp;}
+     const stamp=L.rivalStamp(x,entry.peak,entry.result.gross[i],entry.stamp);
+     if(stamp!==entry.stamp){entry.stamp=stamp;entry.card.dataset.stamp=stamp;entry.st.textContent=stamp;}
     });
    }
    rival.forEach(entry=>{entry.net.textContent=pct(entry.result.equity[tick]-1);});
@@ -1988,12 +2097,12 @@ function animate(r){
    if(feeEvents&&!reduced&&speed!==0){if(feeAnim)feeAnim.cancel();feeAnim=$('liveFee').animate([{opacity:1},{opacity:.57},{opacity:1}],{duration:190});}
   }
   const drag=r.player.gross[tick]-pl[tick];
-  $('liveFee').textContent=tr('Fee Drag ','Écart brut/net ')+pct(-drag)+' · '+tr('Paid ','Payé ')+pct(paid,false)+' · '+tr('30 bps','30 pb')+(near&&fraction<1?tr(' · CLOSE RACE',' · COUDE À COUDE'):'');
+  $('liveFee').textContent=tr('Fee Drag ','Écart brut/net ')+pct(drag)+' · '+tr('Paid ','Payé ')+pct(paid,false)+' · '+tr('30 bps','30 pb')+(near&&fraction<1?tr(' · CLOSE RACE',' · COUDE À COUDE'):'');
   if(now>hideCue){$('combatEvent').textContent='';$('combat').removeAttribute('data-impact');}
   $('progressBar').style.width=(fraction*100)+'%';last=tick;
   if(fraction<1){requestAnimationFrame(frame);return;}
   reached=r.rooms.length-1;completed=r.rooms.length;setPhase('post');renderMap();drawPost();renderCard();
-  if(speed!==0)RogueSynth.play(r.ranking.rank===1&&!r.ranking.tied?'win':'clear');
+  RogueSynth.play(r.ranking.rank===1&&!r.ranking.tied?'win':'clear');
  }
  requestAnimationFrame(frame);
 }
@@ -2004,11 +2113,18 @@ function drawInspect(){
  $('prompt').textContent=protocol.text;
  $('promptHash').textContent='SHA-256: '+protocol.sha256;
  $('inspectSquads').replaceChildren(...benchmarkRecords.map((record,i)=>{
-  const panel=elem('article',undefined,'rank-row'),name=elem('strong',record.label),detail=elem('details',undefined,'blueprint');
-  const status=record.metadata.status==='reference_fixture'?tr('Local reference · not a model output','Référence locale · pas une sortie de modèle'):record.metadata.status;
-  detail.append(elem('summary',tr('Raw strategy JSON & provenance','JSON brut et provenance')),elem('pre',JSON.stringify({squad:record.squad,metadata:record.metadata},null,2)));
+  const panel=elem('article',undefined,'rank-row benchmark-entry'),name=elem('strong',record.display_name),detail=elem('details',undefined,'blueprint');
+  const verified=record.status==='verified';
+  const status=verified?tr('VERIFIED CAPTURE','CAPTURE VÉRIFIÉE'):tr('REFERENCE PRESET','PRESET DE RÉFÉRENCE');
+  const badge=elem('span',status,'benchmark-status');badge.dataset.status=record.status;
+  detail.append(elem('summary',tr('Parsed Forge rules & receipt','Règles Forge et reçu')),elem('pre',JSON.stringify({squad:record.squad,receipt:record.receipt,compiled_at:record.compiled_at},null,2)));
+  if(verified){
+   const raw=elem('details',undefined,'blueprint');
+   raw.append(elem('summary',tr('Exact raw model response','Réponse brute du modèle')),elem('pre',record.raw_response));
+   panel.append(name,badge,elem('p',record.thesis),elem('p',record.sampling_applied,'muted'),detail,raw);
+  }else panel.append(name,badge,elem('p',record.thesis),elem('p',record.sampling_applied,'muted'),detail);
   const clone=elem('button',tr('Clone into Forge','Cloner dans la Forge'),'ghost');clone.type='button';clone.onclick=()=>cloneSquad(squads[i]);
-  panel.append(name,elem('p',record.thesis),elem('p',status,'muted'),detail,clone);
+  panel.append(clone);
   return panel;
  }));
 }
@@ -2034,13 +2150,26 @@ function cloneSquad(s){
 }
 const badgeFR={
  overfit:['TOURISTE DE L’OVERFIT','Le même réglage gagne à 6 pb et perd à 30 pb. C’est une sensibilité aux frais, pas une preuve de surajustement.'],
- slayer:['TUEUR D’IA','Ton rendement net dépasse celui d’au moins quatre des cinq stratégies de référence.'],
+ slayer:['TUEUR D’IA','Ton rendement net dépasse celui d’au moins quatre des cinq rivaux.'],
  fees:['DONNEUR DE FRAIS','Les frais payés dépassent la part positive du rendement brut.'],
  survivor:['SURVIVANT DU KRACH','Tu as traversé le krach avec un drawdown inférieur à 10 %.'],
  runner:['EXPLORATEUR','Épreuve simulée terminée.']
 };
+function renderRelics(r){
+ let tray=$('relics');
+ if(!tray){tray=elem('div',undefined,'relic-deck');tray.id='relics';$('badgeReason').after(tray);}
+ tray.setAttribute('aria-label',tr('Run relics','Reliques de la partie'));
+ tray.replaceChildren(...r.badges.map(b=>{
+  const card=elem('article',undefined,'tarot relic-card');
+  card.append(sigil(b.id,({slayer:2,overfit:1,fees:4,survivor:3})[b.id]),elem('strong',tr(b.name,badgeFR[b.id]?.[0]||b.name)));
+  card.title=tr(b.explain,badgeFR[b.id]?.[1]||b.explain);tilt(card);return card;
+ }));
+}
 function drawPost(){
  const {player:v,ais,reference:b,ranking:q}=report;
+ $('post').dataset.winner=String(q.rank===1&&!q.tied);renderRelics(report);
+ let disclosure=$('postDisclosure');if(!disclosure){disclosure=elem('p',undefined,'note');disclosure.id='postDisclosure';$('mostFees').after(disclosure);}
+ disclosure.textContent=disclosureText();
  $('postTag').textContent=report.tag+' · '+ni(v.equity.length-1)+' TICKS';
  const copy=badgeFR[report.badge.id];
  $('badge').textContent=tr(report.badge.name,copy?.[0]||report.badge.name);
@@ -2054,7 +2183,7 @@ function drawPost(){
   tile(tr('Fee Drag','Écart brut/net'),pct(v.feeDrag),tr('gross − net','brut − net')),
   tile(w('aiRank'),q.rank+' / '+q.total,q.tied?tr('Tied','Ex æquo'):tr('You + 5 presets','Toi + 5 presets'))
  );
- const individuals=[{name:tr('You','Toi'),result:v},...ais.map(x=>({name:x.s.name,result:x.result,s:x.s}))];
+ const individuals=[{name:tr('You','Toi'),result:v},...ais.map(x=>({name:x.label,result:x.result,s:x.s}))];
  const returns=individuals.map(x=>x.result.net);
  const rows=individuals.slice().sort((a,b)=>L.bps(b.result.net)-L.bps(a.result.net)).map(item=>{
   const row=elem('article',undefined,'rank-row'),head=elem('div');
@@ -2066,7 +2195,7 @@ function drawPost(){
   return row;
  });
  $('rankRows').replaceChildren(...rows);
- const burden=Math.max(...ais.map(x=>x.result.costs)),names=ais.filter(x=>Math.abs(x.result.costs-burden)<1e-10).map(x=>x.s.name).join(' / ');
+ const burden=Math.max(...ais.map(x=>x.result.costs)),names=ais.filter(x=>Math.abs(x.result.costs-burden)<1e-10).map(x=>x.label).join(' / ');
  $('mostFees').textContent=tr('Most fees among AI presets: ','Plus de frais parmi les presets IA : ')+names+' · '+pct(burden,false)+tr(' of initial NAV.',' du capital initial.');
  $('regimeRows').replaceChildren(...report.rooms.map((id,i)=>{
   const facts=envLabels[id],item=elem('article',undefined,'rank-row'),head=elem('div');
@@ -2082,15 +2211,15 @@ function ghostUrl(prev){return canon+RogueGhost.hash(prev.tag,prev.config);}
 async function renderCard(){
  if(!report||phase!=='post')return;
  clearCard();const sequence=pngRun,prev=report,l=language,{player:v,reference:b,ranking:q}=prev;
- const beaten=prev.ais.filter(x=>L.bps(x.result.net)<L.bps(v.net)).sort((a,b)=>L.bps(b.result.net)-L.bps(a.result.net)).map(x=>x.s.name);
+ const beaten=prev.ais.filter(x=>L.bps(x.result.net)<L.bps(v.net)).sort((a,b)=>L.bps(b.result.net)-L.bps(a.result.net)).map(x=>x.label);
  try{
   const url=ghostUrl(prev);
-  const caption=tr('Alpha Dungeon #','Alpha Dungeon #')+q.rank+'/'+q.total+' · '+tr('net ','net ')+pct(v.net)+' · '+tr('fee drag ','écart brut/net ')+pct(v.feeDrag)+'. '+tr('Race my ghost:','Défie mon fantôme :');
+  const caption='Alpha Dungeon #'+q.rank+'/'+q.total+' · '+tr('Net ','Net ')+pct(v.net)+' · '+tr('fee drag ','écart brut/net ')+pct(v.feeDrag)+'. '+tr('Same tape. Same fees. Race my ghost:','Même marché, mêmes frais. Défie mon fantôme :');
   const intent=new URL('https://x.com/intent/tweet');intent.searchParams.set('text',caption);intent.searchParams.set('url',url);
   $('shareX').href=intent.href;$('shareX').hidden=false;
  }catch(e){$('postStatus').textContent=tr('This strategy could not be encoded as a ghost.','Cette stratégie n’a pas pu être encodée en fantôme.');}
  try{
-  const png=await RogueScore.png({lang:l,tag:prev.tag,ticks:v.equity.length-1,netBps:L.bps(v.net),drawdownBps:L.bps(v.maxDD),feeBps:L.bps(v.costs),feeDragBps:L.bps(v.feeDrag),rank:q.rank,total:q.total,tied:q.tied,benchBps:L.bps(b.net),beat:beaten,title:tr(prev.badge.name,badgeFR[prev.badge.id]?.[0]||prev.badge.name),curve:v.equity,ghostCurve:prev.ghost.result.equity,url:canon+'#'+prev.tag});
+  const png=await RogueScore.png({lang:l,tag:prev.tag,ticks:v.equity.length-1,netBps:L.bps(v.net),drawdownBps:L.bps(v.maxDD),feeBps:L.bps(v.costs),feeDragBps:L.bps(v.feeDrag),rank:q.rank,total:q.total,tied:q.tied,benchBps:L.bps(b.net),beat:beaten,referenceOnly,mixedRoster,title:tr(prev.badge.name,badgeFR[prev.badge.id]?.[0]||prev.badge.name),curve:v.equity,ghostCurve:prev.ghost.result.equity,url:canon+'#'+prev.tag});
   if(sequence!==pngRun||phase!=='post')return;
   pngUrl=URL.createObjectURL(png);$('preview').src=pngUrl;$('preview').alt=tr('Score card with net return, rank and simulated fees','Carte avec rendement net, rang et frais simulés');$('preview').hidden=false;
   $('download').href=pngUrl;$('download').download='alpha-dungeon-'+prev.tag.replaceAll(':','-')+'.png';$('download').hidden=false;
