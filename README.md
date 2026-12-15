@@ -13,6 +13,7 @@ Pick a tutorial rule, run the Daily, and race five reference rivals on the same 
 - **Expedition**: four rooms and 1,008 ticks, with its own local daily entry.
 - **Practice**: replay any board, experiment, or race a challenger. The score card labels Practice.
 - **Ghost**: share the exact seed and rule as a link. The challenge conceals the rule in the interface until after the run. The link still contains the rule and any nickname you supplied.
+- **The Gauntlet**: ten persistent campaign floors, exact-tick liquidation and one broker contract between floors. [Play the Gauntlet](https://eclin-hub.github.io/alpha-dungeon-play/?mode=gauntlet) · [Floor rules and fees](GAUNTLET.md).
 
 ## Market rules
 

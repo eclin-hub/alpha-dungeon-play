@@ -1,5 +1,12 @@
 # Changelog
 
+## R4.1: The Gauntlet
+
+- Separate ten-floor campaign with new seed on reset, per-floor hazards and a pre-launch hurdle.
+- Actual liquidation stops execution on the breach tick; the Arena shows the moving peak-based laser.
+- Deterministic broker offers, one contract carried per floor, and Gauntlet-specific share cards.
+- Daily, Classic, community results and existing ghost links are unchanged.
+
 ## R4.0: Daily launch pass
 
 - Ranked once per UTC day and mode on this device, with streak, best rank and
