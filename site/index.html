@@ -21,17 +21,18 @@
 html{background:#08090d;color:#eef8fc;color-scheme:dark}
 [hidden],dialog:not([open]),#forge:not([open])> :not(summary){display:none!important}
 </style>
-<link rel="stylesheet" href="./rogue-92556fcca1a01cbf.css">
-<script defer src="./rogue-42ca9723a0f2a331.js"></script>
+<link rel="stylesheet" href="./rogue-542fec0fd27bacba.css">
+<script defer src="./rogue-bb8d68a64c19e1ae.js"></script>
 </head>
 <body class="rogue">
 <noscript><p>Alpha Dungeon needs JavaScript to run the simulation.</p></noscript>
 <main class="shell">
 <header class="mast"><a class="brand" href="./" aria-label="Alpha Dungeon home"><svg width="28" height="28" viewBox="0 0 36 36" aria-hidden="true"><path fill="currentColor" d="M18 1 36 18 18 35 0 18Z"/><path fill="#131412" d="M18 7 28 26h-5l-2-4h-6l-2 4H8l10-19Zm0 7-2 5h4l-2-5Z"/></svg><span>ALPHA DUNGEON</span></a><span id="phase" class="phase" aria-live="polite">01 / LOADOUT</span><button class="ghost sfx-toggle" type="button" id="sfx" aria-pressed="false">SFX OFF</button><div class="locale-toggle" role="group" aria-label="Language / Langue"><button type="button" class="ghost" id="en" aria-label="English" aria-pressed="true">EN</button><button type="button" class="ghost" id="fr" aria-label="Français" aria-pressed="false">FR</button></div></header>
+<p class="margin-calls" id="marginCalls" role="status" hidden></p>
 <nav class="dungeon-map" id="dungeonMap" aria-label="Dungeon map"></nav>
 <section id="loadout" aria-labelledby="loadTitle">
  <div class="segmented campaign-switch" role="group" data-aria="gameModes"><button type="button" id="gameDaily" aria-pressed="true" data-label="gameDaily">Daily Arena</button><button type="button" id="gameGauntlet" aria-pressed="false" data-label="gameGauntlet">The Gauntlet · 10 floors</button></div>
- <div class="hero"><p class="eyebrow"><span id="dayStamp"></span> · <span data-label="blind">BLIND SEED</span></p><h1 id="loadTitle" data-label="headline">Outtrade<br>the ghost.</h1><p id="loadIntro" data-label="loadIntro">Zero lookahead. 30 bps on turnover. Outtrade five rivals on today’s blind market.</p></div>
+ <div class="hero"><p class="eyebrow" data-daily-only><span id="dayStamp"></span> · <span data-label="blind">BLIND SEED</span></p><p class="eyebrow" data-label="gauntletBlind" id="gauntletBlind" hidden>The Gauntlet · Blind campaign</p><h1 id="loadTitle" data-label="headline">Outtrade<br>the ghost.</h1><p id="loadIntro" data-label="loadIntro">Zero lookahead. 30 bps on turnover. Outtrade five rivals on today’s blind market.</p></div>
  <div class="challenge-preview" id="challengePreview" data-daily-only hidden>
   <div><strong id="challengeHeadline"></strong><p id="challengeMeta" class="note"></p></div>
   <svg id="challengeChart" viewBox="0 0 640 100" preserveAspectRatio="none" role="img" aria-label="Challenger equity"><path class="challenge-guide"/><path class="challenge-path"/></svg>
@@ -41,8 +42,7 @@ html{background:#08090d;color:#eef8fc;color-scheme:dark}
  <section id="gauntletPanel" class="gauntlet-panel" hidden aria-labelledby="floorTitle">
   <div class="floor-top"><div><p class="eyebrow" id="floorCounter"></p><h2 id="floorTitle"></h2></div><div class="floor-nav"><label><span data-label="floorSelect">Floor select</span><select id="floorSelect"></select></label><button class="ghost" id="resetCampaign" type="button" data-label="resetCampaign">Reset run</button></div></div>
   <div class="floor-specs"><div><h3 data-label="floorClear">Clear conditions</h3><p id="floorHurdle"></p></div><div><h3 data-label="floorHazards">Hazard modifiers</h3><p id="floorHazards"></p></div></div>
-  <p class="note" id="floorContract"></p><p class="note" id="campaignStatus"></p>
-  <section class="broker-desk" id="brokerLoad" hidden aria-labelledby="brokerLoadTitle"><h3 id="brokerLoadTitle" data-label="brokerTitle">Pick your Prime Broker contract</h3><div class="broker-options"></div></section>
+  <section class="active-contract" aria-labelledby="activeContractTitle"><h3 class="eyebrow" id="activeContractTitle" data-label="activeContract">Active Contract</h3><div id="floorContract"></div></section><p class="note" id="campaignStatus"></p>
  </section>
  <div class="presets" role="group" data-aria="presets">
   <button type="button" class="tarot" data-quick="trend"><b data-label="trend">Trend Follower</b><span data-label="trendTip">Ride the tape</span></button>
@@ -81,7 +81,7 @@ html{background:#08090d;color:#eef8fc;color-scheme:dark}
  </section>
  <div class="ghost-verdict" id="ghostVerdict" hidden><strong id="ghostVerdictText"></strong><details><summary data-label="revealRule">Reveal challenger strategy</summary><pre id="revealedRule"></pre></details></div>
  <div id="floorOutcome" class="floor-outcome" hidden><div><strong id="floorOutcomeTitle"></strong><p id="floorOutcomeNote" class="note"></p></div><button id="tweakGauntlet" type="button" class="ghost" data-label="tweakGauntlet">Tweak rule in Forge</button></div>
- <section class="broker-desk" id="brokerPost" hidden aria-labelledby="brokerPostTitle"><h2 id="brokerPostTitle" data-label="brokerTitle">Pick your Prime Broker contract</h2><div class="broker-options"></div></section>
+ <section class="broker-desk" id="brokerPost" hidden aria-labelledby="brokerPostTitle"><h2 id="brokerPostTitle" data-label="brokerTitle">Pick your Prime Broker contract</h2><p id="brokerResume" class="note" data-label="resumeDraft" hidden>Your floor clear is saved. Draft a contract to continue.</p><div class="broker-options"></div></section>
  <div class="metrics" id="metrics"></div>
  <section class="results chart-review" aria-labelledby="chartReviewTitle">
   <h2 id="chartReviewTitle" data-label="chartReviewTitle">Replay the tape</h2>

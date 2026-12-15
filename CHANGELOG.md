@@ -1,5 +1,12 @@
 # Changelog
 
+## R4.2: Gauntlet Hardcore & Endless
+
+- Three persistent margin calls. A liquidation changes the retry tape; the third starts a fresh campaign and produces a wipe score card.
+- Contracts are drafted in Post-Mortem only and equipped in Loadout. An unfinished draft survives reload.
+- Floor 10 unlocks Endless Ascension with higher turnover costs, tighter drawdown stops and stronger gaps. The score card and X text show the exact floor.
+- Gauntlet and Daily use separate loadout copy and controls.
+
 ## R4.1.1: Mobile hotfix
 
 - Fixed squeezed rival controls, wrapped expanded rules and kept the arena HUD on one row.

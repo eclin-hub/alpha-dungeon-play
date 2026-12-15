@@ -1,0 +1,5334 @@
+(function(root){
+'use strict';
+const TICKS=252,WARMUP=200,DEFAULT_FEE=30,EPS=1e-12;
+const REGIMES=Object.freeze([
+ {id:'bull',name:'Steady Bull',slug:'steady-bull'},
+ {id:'crash',name:'Volatility Crash',slug:'volatility-crash'},
+ {id:'range',name:'Choppy Range',slug:'choppy-range'},
+ {id:'rug',name:'Parabolic Rug-Pull',slug:'parabolic-rug-pull'}
+].map(Object.freeze));
+function room(seed,roomId){
+ if(!Number.isInteger(seed)||seed<0||seed>0xffffffff)throw Error('Graine hors format.');
+ const regime=REGIMES.find(r=>[r.id,r.slug,r.name].includes(roomId));
+ if(!regime)throw Error('Régime inconnu.');
+ let rand=seed>>>0;
+ const prices=[100];
+ function uniform(){rand=(Math.imul(rand,1664525)+1013904223)>>>0;return rand/4294967296;}
+ for(let i=1;i<=WARMUP+TICKS;i++){
+  const t=i-WARMUP, noise=uniform()*2-1;
+  let move;
+  if(t<0)move=.0004+.009*noise+.002*Math.sin(i/9);
+  else if(regime.id==='bull')move=.003+.009*noise+.002*Math.sin(t/16);
+  else if(regime.id==='range')move=.016*Math.sin(t/4)+.011*noise;
+  else if(regime.id==='crash')move=t===87?-.24:t>86&&t<141?-.003+.047*noise:.001+.013*noise;
+  else move=t===159?-.48:t<159?.001+.026*(t/159)**2+.017*noise:-.004+.023*noise;
+  prices.push(prices[i-1]*(1+move));
+ }
+ return Object.freeze({...regime,seed,warmup:WARMUP,ticks:TICKS,prices:Object.freeze(prices)});
+}
+const mean=a=>a.reduce((s,v)=>s+v,0)/a.length;
+const sd=(a,m=mean(a))=>Math.sqrt(mean(a.map(v=>(v-m)**2)));
+function metric(prices,name,n){
+ if(!Number.isInteger(n)||n<2||n>WARMUP||prices.length<n)return null;
+ const nPlus=prices.length>n, p=prices.slice(-n), last=p.at(-1),first=nPlus?prices.at(-n-1):null;
+ const moves=()=>nPlus?prices.slice(-n-1,-1).map((x,i)=>p[i]/x-1):null;
+ const ma=()=>mean(p);
+ switch(name){
+  case 'sma':return ma();
+  case 'smaGap':return last/ma()-1;
+  case 'ema':case 'emaGap':{
+   const a=2/(n+1),v=p.reduce((m,x)=>m+a*(x-m));
+   return name==='ema'?v:last/v-1;
+  }
+  case 'return':return nPlus?last/first-1:null;
+  case 'logReturn':return nPlus?Math.log(last/first):null;
+  case 'volatility':case 'downsideVol':case 'upShare':case 'sharpeLike':case 'acceleration':{
+   const r=moves();if(!r)return null;
+   if(name==='volatility')return sd(r);
+   if(name==='downsideVol')return Math.sqrt(mean(r.map(v=>Math.min(v,0)**2)));
+   if(name==='upShare')return r.filter(v=>v>0).length/n;
+   if(name==='sharpeLike'){const sigma=sd(r);return sigma>Number.EPSILON?mean(r)/sigma:null;}
+   const mid=Math.floor(n/2);return mean(r.slice(mid))-mean(r.slice(0,mid));
+  }
+  case 'rsi':case 'efficiency':{
+   if(!nPlus)return null;
+   const d=prices.slice(-n-1,-1).map((x,i)=>p[i]-x);
+   const abs=d.reduce((s,x)=>s+Math.abs(x),0);
+   if(name==='efficiency')return abs?Math.abs(last-first)/abs:0;
+   return abs?100*d.reduce((s,x)=>s+Math.max(0,x),0)/abs:50;
+  }
+  case 'rangePosition':{
+   const lo=Math.min(...p),hi=Math.max(...p);return hi===lo?.5:(last-lo)/(hi-lo);
+  }
+  case 'breakoutGap':return nPlus?last/Math.max(...prices.slice(-n-1,-1))-1:null;
+  case 'drawup':return nPlus?last/Math.min(first,...p)-1:null;
+  case 'maxDrawdown':{
+   if(!nPlus)return null;
+   let peak=first,worst=0;for(const x of p){peak=Math.max(peak,x);worst=Math.max(worst,1-x/peak);}return worst;
+  }
+  case 'medianGap':{
+   const a=[...p].sort((a,b)=>a-b),mid=Math.floor(n/2);
+   return last/(n%2?a[mid]:(a[mid-1]+a[mid])/2)-1;
+  }
+  case 'zScore':{const m=ma(),v=sd(p,m);return v?(last-m)/v:0;}
+  case 'trendSlope':{
+   const mid=(n-1)/2,m=ma();
+   return p.reduce((s,v,i)=>s+(i-mid)*(v-m),0)/p.reduce((s,_,i)=>s+(i-mid)**2,0)/m;
+  }
+  default:return null;
+ }
+}
+function replay(scenario,decide,opts={}){
+ if(typeof decide!=='function')throw Error('Règle manquante.');
+ const {prices:p,warmup,ticks}=scenario??{};
+ if(!Array.isArray(p)||!Number.isInteger(warmup)||warmup<1||ticks!==TICKS||
+    p.length!==warmup+ticks+1||Array.from(p).some(x=>!Number.isFinite(x)||x<=0))throw Error('Scénario invalide.');
+ const prices=p.slice(), feeBps=opts.feeBps??DEFAULT_FEE,cap=opts.initialCapital??1;
+ if(!Number.isFinite(feeBps)||feeBps<0||feeBps>100||!Number.isFinite(cap)||cap<=0)throw Error('Coûts ou capital initial invalides.');
+ const turnover=opts.turnover??'notional';
+ if(!['notional','target'].includes(turnover))throw Error('Modèle de frais inconnu.');
+ const fee=feeBps/10000;
+ const equity=[1],gross=[1],positions=[],feesByBar=[0];
+ const ledger=()=>({cash:1,shares:0,bust:false,target:0});
+ const net=ledger(),raw=ledger();
+ const value=(l,p)=>l.cash+l.shares*p;
+ function mark(l,p){
+  if(l.bust)return 0;
+  const nav=value(l,p);
+  if(nav<=EPS){l.bust=true;l.cash=0;l.shares=0;return 0;}
+  return nav;
+ }
+ function fill(l,price,target,rate){
+  const nav=mark(l,price);
+  if(!nav)return {cost:0,trade:false};
+  if(turnover==='target'){
+   // R3: compare declared targets, not the position's mark-to-market drift.
+   const change=Math.abs(target-l.target),cost=nav*change*rate;
+   const afterFee=nav-cost;
+   l.shares=target*afterFee/price;
+   l.cash=(1-target)*afterFee;
+   l.target=target;
+   return {cost,trade:change>EPS};
+  }
+  const delta=target*nav-l.shares*price;
+  const notional=delta/(1+(delta>=0?1:-1)*target*rate);
+  const cost=Math.abs(notional)*rate;
+  l.cash-=notional+cost;l.shares+=notional/price;
+  return {cost,trade:Math.abs(notional)>EPS};
+ }
+ let trades=0,costs=0,peak=1,maxDD=0,barsInTrade=0,entryPrice=null,side=0,insolventAt=null;
+ for(let tick=0;tick<TICKS;tick++){
+  const i=warmup+tick,last=prices[i-1];
+  // equity[-1] marks the next execution close, not the last publicly visible close.
+  // Compute state from live shares against the previous close and known historic peaks.
+  const prevNav=net.bust?0:value(net,last);
+  const prevPeak=Math.max(1,...equity.slice(0,-1),prevNav);
+  const pos=prevNav>EPS?(turnover==='target'?net.target:net.shares*last/prevNav):0;
+  const tradePnl=entryPrice===null?0:side*(last/entryPrice-1);
+  const dd=prevNav>0?Math.max(0,1-prevNav/prevPeak):net.bust?1:0;
+  const state=Object.freeze({pos,barsInTrade,bars_in_trade:barsInTrade,tradePnl,trade_pnl:tradePnl,dd});
+  let target=0;
+  if(!net.bust){
+   const priorPrices=Object.freeze(prices.slice(0,i));
+   const ctx=Object.freeze({priorPrices,close:last,lastClose:last,bar:tick,tick,
+    state,...state,metric:(name,n)=>metric(priorPrices,name,n)});
+   target=decide(ctx);
+   if(!Number.isFinite(target)||target< -1||target>1)throw Error('Position cible hors limites (−1 à +1).');
+  }
+  const action=fill(net,prices[i],target,fee);
+  fill(raw,prices[i],target,0);
+  if(net.bust&&insolventAt===null)insolventAt=tick;
+  positions.push(net.bust?0:target);
+  let charge=action.cost;
+  if(action.trade)trades++;
+  const newSide=net.bust?0:Math.sign(target);
+  if(!newSide){entryPrice=null;barsInTrade=0;}else if(newSide!==side){entryPrice=prices[i];barsInTrade=1;}else barsInTrade++;
+  side=newSide;
+  const next=prices[i+1];
+  if(tick===TICKS-1){
+   const exit=fill(net,next,0,fee);fill(raw,next,0,0);
+   charge+=exit.cost;if(exit.trade)trades++;
+  }
+  // Record the next valuation for reporting, but do not disclose it through
+  // the callback or the insolvency state before that close can execute.
+  const nav=net.bust?0:Math.max(0,value(net,next));
+  const rawNav=raw.bust?0:Math.max(0,value(raw,next));
+  if(net.bust&&insolventAt===null)insolventAt=tick;
+  costs+=charge;feesByBar.push(charge);
+  equity.push(nav);gross.push(rawNav);
+  peak=Math.max(peak,nav);maxDD=Math.max(maxDD,Math.max(0,1-nav/peak));
+ }
+ return {net:equity.at(-1)-1,grossReturn:gross.at(-1)-1,maxDD,costs,trades,equity,gross,positions,feesByBar,
+  insolvent:net.bust,insolventAt,initialCapital:cap,feeBps,
+  endCapital:cap*equity.at(-1),finalPosition:0};
+}
+function baseline(scenario,opts){return replay(scenario,()=>1,opts);}
+function daily(date=new Date(),version='R2'){
+ if(!['R2','R3','R4'].includes(version))return null;
+ if(date instanceof Date)date=Number.isFinite(date.getTime())?date.toISOString().slice(0,10):'';
+ if(typeof date!=='string'||!(/^[1-9]\d{3}-\d\d-\d\d$/).test(date)||date.length!==10)return null;
+ const t=new Date(date+'T00:00:00.000Z');
+ if(!Number.isFinite(t.getTime())||t.toISOString().slice(0,10)!==date)return null;
+ let seed=2166136261;for(const ch of version+':'+date)seed=Math.imul(seed^ch.charCodeAt(0),16777619)>>>0;
+ return Object.freeze({id:version+':'+date,date,seed,roomId:REGIMES[seed%4].id});
+}
+const api=Object.freeze({TICKS,WARMUP,DEFAULT_FEE,REGIMES,room,replay,baseline,daily,metric});
+if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.RogueEngine=api;
+})(typeof globalThis==='undefined'?this:globalThis);
+
+;
+(function(root){
+'use strict';
+const fields=new Set(['close','pos','bars_in_trade','trade_pnl','dd','peak_dd']);
+const indicator=new Set(['sma','ema','return','rsi','volatility','breakoutGap']);
+const ops=Object.freeze({'<':(a,b)=>a<b,'<=':(a,b)=>a<=b,'>':(a,b)=>a>b,'>=':(a,b)=>a>=b,'==':(a,b)=>a===b});
+const validNumber=(x,l,h)=>Number.isFinite(x)&&x>=l&&x<=h;
+function exact(x,keys,label){
+ if(!x||typeof x!=='object'||Array.isArray(x)||![Object.prototype,null].includes(Object.getPrototypeOf(x)))throw Error(label+': plain object required.');
+ if(Reflect.ownKeys(x).some(k=>!keys.includes(k)||!Object.hasOwn(Object.getOwnPropertyDescriptor(x,k),'value')))throw Error(label+': unexpected field.');
+}
+function list(x,l,h,label){
+ if(!Array.isArray(x)||x.length<l||x.length>h||Array.from({length:x.length},(_,i)=>!Object.hasOwn(x,i)).some(Boolean))throw Error(label+': invalid length or holes.');
+ return Array.from(x);
+}
+function validate(x){
+ exact(x,['name','sleeves','provenance'],'Squad');
+ if(typeof x.name!=='string'||!x.name.trim()||x.name.length>80)throw Error('Squad: name required.');
+ if(x.provenance!==undefined&&(typeof x.provenance!=='string'||x.provenance.length>250))throw Error('Invalid provenance.');
+ const sleeves=list(x.sleeves,1,3,'Sleeves').map(s=>{
+  exact(s,['weight','rules','otherwise'],'Sleeve');
+  if(!validNumber(s.weight,Number.EPSILON,1)||!['cash','hold'].includes(s.otherwise))throw Error('Invalid sleeve weight or default.');
+  const rules=list(s.rules,1,8,'Rules').map(r=>{
+   exact(r,['when','target','join'],'Rule');
+   const join=Object.hasOwn(r,'join')?r.join:'all';
+   if(join!=='all'&&join!=='any')throw Error('Rule join must be all or any.');
+   if(!validNumber(r.target,-1,1))throw Error('Target must be within [-1,1].');
+   const when=list(r.when,1,4,'Conditions').map(c=>{
+    exact(c,['metric','window','op','value'],'Condition');
+    if(!Object.hasOwn(ops,c.op)||!validNumber(c.value,-1e9,1e9))throw Error('Invalid comparator or value.');
+    const {metric,window,op,value}=c;
+    if(indicator.has(metric)){
+     if(!Number.isInteger(window)||window<2||window>20)throw Error('Indicator window must be 2–20.');
+     return Object.freeze({metric,window,op,value});
+    }
+    if(!fields.has(metric)||window!==undefined)throw Error('Unknown field or unexpected window.');
+    return Object.freeze({metric,op,value});
+   });
+   return Object.freeze({when:Object.freeze(when),target:r.target,join});
+  });
+  return Object.freeze({weight:s.weight,otherwise:s.otherwise,rules:Object.freeze(rules)});
+ });
+ if(Math.abs(sleeves.reduce((n,s)=>n+s.weight,0)-1)>1e-10)throw Error('Weights must sum to 1.');
+ return Object.freeze({name:x.name.trim(),sleeves:Object.freeze(sleeves),...(x.provenance===undefined?{}:{provenance:x.provenance})});
+}
+function compileSleeves(x){
+ return Object.freeze(validate(x).sleeves.map(s=>Object.freeze({weight:s.weight,decide(ctx){
+  for(const r of s.rules)if(r.when[r.join==='any'?'some':'every'](c=>{
+   const value=c.metric==='peak_dd'?(ctx?.peak_dd??ctx?.dd):c.window===undefined?ctx?.[c.metric]:ctx?.metric?.(c.metric,c.window);
+   return Number.isFinite(value)&&ops[c.op](value,c.value);
+  }))return r.target;
+  return s.otherwise==='hold'&&validNumber(ctx?.pos,-1,1)?ctx.pos:0;
+ }})));
+}
+function compile(x){const sleeves=compileSleeves(x);return ctx=>Math.max(-1,Math.min(1,sleeves.reduce((n,s)=>n+s.weight*s.decide(ctx),0)));}
+function validateCommunity(entry){
+ exact(entry,['handle','squad'],'Community entry');
+ if(typeof entry.handle!=='string'||!/^[A-Za-z0-9][A-Za-z0-9_-]{0,38}$/.test(entry.handle))throw Error('Invalid community handle.');
+ return Object.freeze({handle:entry.handle,squad:validate(entry.squad)});
+}
+const api=Object.freeze({validate,compile,compileSleeves,validateCommunity});
+if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.RogueLoadout=api;
+})(typeof globalThis==='undefined'?this:globalThis);
+
+;
+(function(root){
+'use strict';
+const LIMIT=480,MAX_TOKENS=256,MAX_NODES=200,MAX_NESTING=32,MAX_NUMBER=1e9;
+const STATES=new Set(['close','pos','trade_pnl','bars_in_trade','dd','peak_dd']);
+const FUNCTIONS=new Set(['sma','ema','return','vol','volatility','rsi','breakoutGap']);
+const TWO=new Set(['<=','>=','==','!=','&&','||']);
+const ONE=new Set(['+','-','*','/','!','(',')','<','>','?',':']);
+const NUMBER=/(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?/y,WORD=/[A-Za-z_][A-Za-z_0-9]*/y;
+function syntax(code,message,index){
+ const error=new SyntaxError(message+' (column '+(index+1)+')');
+ error.code=code;error.index=index;error.column=index+1;return error;
+}
+function tokenize(text){
+ if(typeof text!=='string')throw syntax('TEXT','Enter a rule',0);
+ if(text.length>LIMIT)throw syntax('LIMIT','Rule exceeds '+LIMIT+' characters',LIMIT);
+ const out=[];
+ for(let pos=0;pos<text.length;){
+  const at=pos,char=text[pos];if(char===' '||char==='\t'){pos++;continue;}
+  let token;NUMBER.lastIndex=WORD.lastIndex=pos;
+  const number=NUMBER.exec(text);
+  if(number){
+   const value=Number(number[0]);
+   if(!Number.isFinite(value)||value>MAX_NUMBER)throw syntax('NUMBER','Number must be at most '+MAX_NUMBER,at);
+   token={kind:'number',raw:number[0],value,at};
+  }else{
+   const word=WORD.exec(text),two=text.slice(pos,pos+2);
+   if(word)token={kind:'word',raw:word[0],at};
+   else if(TWO.has(two))token={kind:two,raw:two,at};
+   else if(ONE.has(char))token={kind:char,raw:char,at};
+   else throw syntax('CHARACTER','Unexpected character; use a single ASCII line',at);
+  }
+  if(out.length>=MAX_TOKENS)throw syntax('TOKENS','Rule has too many tokens',at);
+  out.push(token);pos+=token.raw.length;
+ }
+ out.push({kind:'end',at:text.length});return out;
+}
+function parse(text){
+ const tokens=tokenize(text);let i=0,depth=0,nodes=0;
+ const peek=()=>tokens[i];
+ const take=kind=>peek().kind===kind?tokens[i++]:null;
+ const expect=(kind,message)=>take(kind)||(()=>{throw syntax('EXPECTED',message,peek().at);})();
+ function nested(fn){
+  if(depth>=MAX_NESTING)throw syntax('NESTING','Rule nesting exceeds '+MAX_NESTING,peek().at);
+  depth++;try{return fn();}finally{depth--;}
+ }
+ function node(kind,token,fields){
+  if(++nodes>MAX_NODES)throw syntax('NODES','Rule has too many parts',token.at);
+  return {kind,...fields};
+ }
+ function primary(){
+  const n=take('number');
+  if(n)return node('number',n,{value:n.value});
+  const w=take('word');
+  if(w){
+   if(FUNCTIONS.has(w.raw)){
+    expect('(','Expected ( after '+w.raw);
+    const arg=expect('number','Expected an integer lookback from 2 to 200');
+    if(!/^\d+$/.test(arg.raw)||arg.value<2||arg.value>200)throw syntax('LOOKBACK','Lookback must be an integer from 2 to 200',arg.at);
+    expect(')','Expected ) after lookback');
+    return node('metric',w,{name:w.raw==='vol'?'volatility':w.raw,n:arg.value});
+   }
+   if(STATES.has(w.raw))return node('state',w,{name:w.raw});
+   throw syntax('NAME','Unknown indicator or state: '+w.raw,w.at);
+  }
+  if(take('(')){
+   const inner=nested(conditional);expect(')','Expected ) to close group');return inner;
+  }
+  throw syntax('EXPRESSION','Expected an expression',peek().at);
+ }
+ function unary(){
+  const op=take('+')||take('-')||take('!');
+  return op?node('unary',op,{op:op.kind,right:nested(unary)}):primary();
+ }
+ function binary(next,ops){
+  let left=next();
+  while(ops.includes(peek().kind)){
+   const op=tokens[i++];left=node('binary',op,{op:op.kind,left,right:next()});
+  }
+  return left;
+ }
+ const times=()=>binary(unary,['*','/']);
+ const add=()=>binary(times,['+','-']);
+ const relation=()=>binary(add,['<','<=','>','>=']);
+ const equality=()=>binary(relation,['==','!=']);
+ const and=()=>binary(equality,['&&']);
+ const or=()=>binary(and,['||']);
+ function conditional(){
+  const condition=or(),q=take('?');
+  if(!q)return condition;
+  const yes=nested(conditional);expect(':','Expected : after the true branch');
+  return node('ternary',q,{condition,yes,no:nested(conditional)});
+ }
+ const ast=conditional();
+ if(peek().kind!=='end')throw syntax('TRAILING','Unexpected token '+peek().raw,peek().at);
+ return ast;
+}
+const MISSING=Symbol('missing'),INFINITE=Symbol('non-finite'),DIVIDE=Symbol('division-by-zero');
+const special=value=>typeof value==='symbol';
+function observation(value){
+ return value===undefined||value===null?MISSING:Number.isFinite(value)?value:INFINITE;
+}
+const finite=value=>Number.isFinite(value)?value:INFINITE;
+function evaluate(node,ctx){
+ switch(node.kind){
+ case 'number':return node.value;
+ case 'state':return observation(node.name==='peak_dd'?(ctx?.peak_dd??ctx?.dd):ctx?.[node.name]);
+ case 'metric':return observation(typeof ctx?.metric==='function'?ctx.metric(node.name,node.n):undefined);
+ case 'unary':{
+  const right=evaluate(node.right,ctx);
+  if(special(right))return right;
+  if(node.op==='!')return !right;
+  return node.op==='-'?finite(-Number(right)):Number(right);
+ }
+ case 'ternary':{
+  const condition=evaluate(node.condition,ctx);
+  return special(condition)?condition:evaluate(condition?node.yes:node.no,ctx);
+ }
+ case 'binary':{
+  const l=evaluate(node.left,ctx),op=node.op;
+  if(special(l)&&l!==MISSING)return l;
+  if(op==='&&'||op==='||'){
+   if(l===MISSING)return MISSING;
+   if(op==='&&'&&!l)return false;
+   if(op==='||'&&l)return true;
+   const r=evaluate(node.right,ctx);return special(r)?r:!!r;
+  }
+  const r=evaluate(node.right,ctx);
+  if(special(r)&&r!==MISSING)return r;
+  const cmp=op==='<'||op==='<='||op==='>'||op==='>='||op==='=='||op==='!=';
+  if(l===MISSING||r===MISSING){
+   // A warming-up observation is false only when compared directly.
+   // Preserve the distinction from a missing value produced in arithmetic.
+   const observed=n=>n.kind==='state'||n.kind==='metric';
+   return cmp&&(l!==MISSING||observed(node.left))&&(r!==MISSING||observed(node.right))?false:MISSING;
+  }
+  const a=Number(l),b=Number(r);
+  switch(op){
+  case '+':return finite(a+b);
+  case '-':return finite(a-b);
+  case '*':return finite(a*b);
+  case '/':return b===0?DIVIDE:finite(a/b);
+  case '<':return a<b;
+  case '<=':return a<=b;
+  case '>':return a>b;
+  case '>=':return a>=b;
+  case '==':return a===b;
+  case '!=':return a!==b;
+  }
+ }
+ }
+ return INFINITE;
+}
+function clamp(value){return Math.max(-1,Math.min(1,Number(value)))||0;}
+function compile(text){
+ const ast=parse(text);
+ return ctx=>{const value=evaluate(ast,ctx);return special(value)?0:clamp(value);};
+}
+function preview(text,ctx){
+ const value=evaluate(parse(text),ctx);
+ return special(value)?{value:null,issue:value.description}:{value:clamp(value)};
+}
+function normalize(text){
+ parse(text);return text.replace(/[ \t]+/g,' ').trim();
+}
+const api=Object.freeze({compile,preview,normalize,LIMIT});
+if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.RogueRule=api;
+})(typeof globalThis==='undefined'?this:globalThis);
+
+;
+(function(root){
+'use strict';
+const common=typeof module!=='undefined'&&module.exports;
+const F=common?require('./loadout.cjs'):root.RogueLoadout;
+const Rule=common?require('./rule.cjs'):root.RogueRule;
+const VERSIONS=new Set(['R2','R3','R4']);
+const KEYS=new Set(['trend','revert','breakout']);
+function versionOf(day){
+ const version=typeof day==='string'?day.split(':')[0]:day?.id?.split(':')[0];
+ if(!VERSIONS.has(version))throw new Error('Unsupported Rogue version');
+ return version;
+}
+const isR4=day=>versionOf(day)==='R4';
+const R4_QUICK=Object.freeze({
+ trend:'vol(20) > .013 ? 0 : return(16) > .035 && return(4) > 0 ? .60 : return(16) < -.035 && return(4) < 0 ? -.60 : 0',
+ revert:'return(25) > .045 || return(25) < -.045 ? 0 : rsi(10) <= 25 && return(3) > -.012 ? .25 : rsi(10) >= 75 && return(3) < .012 ? -.25 : 0',
+ breakout:'return(10) > 4 * vol(20) ? .65 : return(10) < -4 * vol(20) ? -.65 : 0'
+});
+const R4_SAMPLE='close > sma(20) && return(10) > .01 ? .4 : 0';
+const LEGACY_SAMPLE='close > sma(20)';
+function placeholder(version){return isR4(version)?R4_SAMPLE:LEGACY_SAMPLE;}
+function quickConfig(key,version){
+ if(key==='break')key='breakout';
+ if(!KEYS.has(key))throw new Error('Unknown Rogue card');
+ return isR4(version)?{kind:'line',line:R4_QUICK[key]}:{kind:'preset',key};
+}
+const legacyQuick=(key,day)=>{
+ if(key==='trend')return ctx=>Math.sign(ctx.metric('return',12)||0)*.75;
+ if(key==='revert')return ctx=>{const v=ctx.metric('rsi',14);return (versionOf(day)==='R2'||Number.isFinite(v))&&v<=30?.6:v>=70?-.6:0;};
+ return ctx=>{const v=ctx.metric('volatility',20),r=ctx.metric('return',10);return Number.isFinite(v)&&Number.isFinite(r)&&Math.abs(r)>v*2?Math.sign(r)*.65:0;};
+};
+const num='[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)';
+const unit='(?:'+num+'|close|pos|bars_in_trade|trade_pnl|peak_dd|dd|(?:sma|ema|return|rsi|volatility|breakoutGap)\\(\\s*\\d{1,3}\\s*\\))';
+const condition=new RegExp('^\\s*('+unit+')\\s*(>=|<=|==|>|<)\\s*('+unit+')\\s*(?:\\?\\s*('+num+')\\s*:\\s*('+num+')\\s*)?$');
+const scalar=new RegExp('^'+num+'$');
+const operators={'>':(a,b)=>a>b,'<':(a,b)=>a<b,'>=':(a,b)=>a>=b,'<=':(a,b)=>a<=b,'==':(a,b)=>a===b};
+function oldLine(line){
+ if(typeof line!=='string')throw new Error('Missing rule');
+ const text=line.trim(), norm=x=>{const n=Number(x);if(!Number.isFinite(n)||Math.abs(n)>1)throw new Error('Exposure must be between −1 and +1.');return n;};
+ if(scalar.test(text)){const exposure=norm(text);return ()=>exposure;}
+ const m=condition.exec(text);
+ if(!m)throw new Error('Legacy rules accept a scalar or one comparison with optional ternary.');
+ const signal=x=>{
+  if(scalar.test(x)){const v=Number(x);if(!Number.isFinite(v)||Math.abs(v)>1e9)throw new Error('Threshold is too large.');return ()=>v;}
+  const token=/^([A-Za-z]+)\(\s*(\d+)\s*\)$/.exec(x);
+  if(!token)return ctx=>x==='peak_dd'?(ctx.peak_dd??ctx.dd):ctx[x];
+  const n=+token[2];if(n<2||n>200)throw new Error('Window must be between 2 and 200.');
+  return ctx=>ctx.metric(token[1],n);
+ };
+ const a=signal(m[1]),b=signal(m[3]),yes=m[4]===undefined?1:norm(m[4]),no=m[5]===undefined?0:norm(m[5]),cmp=operators[m[2]];
+ return ctx=>{const x=a(ctx),y=b(ctx);return Number.isFinite(x)&&Number.isFinite(y)&&cmp(x,y)?yes:no;};
+}
+function options(day){return {turnover:versionOf(day)==='R2'?'notional':'target',feeBps:30};}
+function markets(E,day,expedition){
+ const version=versionOf(day);
+ const ids=expedition?['bull','crash','range','rug']:[day.roomId];
+ if(expedition&&version==='R2'){const k=day.seed%4;ids.push(...ids.splice(0,k));}
+ return ids.map((id,i)=>E.room((day.seed+Math.imul(i,0x6d2b79f5))>>>0,id));
+}
+function planFor(config,day){
+ if(config?.kind==='preset'){
+  const selection=quickConfig(config.key,day);
+  return selection.kind==='line'?planFor(selection,day):[{weight:1,decide:legacyQuick(selection.key,day)}];
+ }
+ if(config?.kind==='line'){
+  if(isR4(day))return [{weight:1,decide:Rule.compile(config.line)}];
+  const text=typeof config.line==='string'?config.line.trim():'';
+  // Keep the execution semantics of every historical line already representable.
+  return [{weight:1,decide:(scalar.test(text)||condition.test(text)?oldLine:Rule.compile)(config.line)}];
+ }
+ if(config?.kind==='forge')return F.compileSleeves(config.squad);
+ throw new Error('Unknown strategy plan');
+}
+const conditionOf=(metric,op,value,window)=>({metric,op,value,...(window===undefined?{}:{window})});
+const r=(target,...when)=>({when,target,join:'all'});
+const s=(rules,otherwise='cash',weight=1)=>({weight,rules,otherwise});
+const ref=(name,thesis,sleeves)=>Object.freeze({kind:'forge',label:name,thesis,squad:F.validate({name,sleeves})});
+const d=conditionOf;
+const ARCHETYPES=Object.freeze([
+ ref('The Index Keeper','Long bias with a volatility circuit breaker.',[
+  s([r(0,d('volatility','>',.022,12)),r(1,d('volatility','<=',.022,12))])
+ ]),
+ ref('The Tape Rider','Catch sustained runs on both sides, with an explicit neutral exit.',[
+  s([r(1,d('return','>',.019,8)),r(-1,d('return','<',-.023,8)),r(0,d('return','<',.004,8),d('pos','>',0)),r(0,d('return','>',-.004,8),d('pos','<',0))],'hold')
+ ]),
+ ref('The Range Hunter','Fast momentum with a low-volatility filter to limit whipsaw.',[
+  s([r(.88,d('return','>',.011,3),d('volatility','<',.019,8)),r(-.88,d('return','<',-.011,3),d('volatility','<',.019,8))])
+ ]),
+ ref('The Crash Warden','Directional protection during high volatility, with reduced long exposure otherwise.',[
+  s([r(-.9,d('return','<',-.035,5),d('volatility','>',.018,10)),r(0,d('volatility','>',.04,10)),r(.7,d('return','>',.012,8))])
+ ]),
+ ref('The Breakout Smith','Separate breakout and momentum sleeves to diversify re-entry.',[
+  s([r(.95,d('breakoutGap','>',.001,12)),r(-.85,d('return','<',-.027,12))],'cash',.52),
+  s([r(.8,d('return','>',.026,17)),r(-.7,d('return','<',-.031,17))],'hold',.48)
+ ])
+]);
+function rivalConfigs(version,legacySquads){
+ if(isR4(version))return ARCHETYPES;
+ if(!Array.isArray(legacySquads)||legacySquads.length!==5)throw new Error('Expected five archived rivals');
+ return legacySquads.map(row=>{
+  const squad=row.squad??row;
+  return {kind:'forge',label:row.display_name??squad.name,thesis:row.thesis,squad};
+ });
+}
+const api=Object.freeze({versionOf,quickConfig,placeholder,markets,planFor,options,rivalConfigs});
+if(common)module.exports=api;else root.RoguePolicy=api;
+})(typeof globalThis==='undefined'?this:globalThis);
+
+;
+(function(root){
+'use strict';
+const WINDOW=30,DAY_MS=86400000,BASE='alpha-dungeon.journal.v1.';
+const IS_NODE=typeof module!=='undefined'&&module.exports;
+const rule=()=>IS_NODE?require('./rule.cjs'):root.RogueRule;
+const loadout=()=>IS_NODE?require('./loadout.cjs'):root.RogueLoadout;
+const MODES=Object.freeze(['d','e']);
+function milliseconds(value){
+ if(value===undefined)return Date.now();
+ if(value instanceof Date)return value.valueOf();
+ if(typeof value==='number')return value;
+ if(typeof value==='string')return Date.parse(value);
+ return NaN;
+}
+function clock(now){
+ const value=milliseconds(now);
+ if(!Number.isFinite(value))return null;
+ const ordinal=Math.floor(value/DAY_MS),date=new Date(ordinal*DAY_MS);
+ if(!Number.isFinite(date.valueOf()))return null;
+ const iso=date.toISOString().slice(0,10);
+ return /^[1-9]\d{3}-\d{2}-\d{2}$/.test(iso)?{ordinal,iso,value}:null;
+}
+function dateOf(ordinal){return new Date(ordinal*DAY_MS).toISOString().slice(0,10);}
+function countdown(now){
+ const current=clock(now);
+ return current?(current.ordinal+1)*DAY_MS-current.value:null;
+}
+function slot(ordinal,exp){return BASE+MODES[exp?1:0]+'.'+((ordinal%WINDOW+WINDOW)%WINDOW);}
+const isPlain=v=>!!v&&typeof v==='object'&&[Object.prototype,null].includes(Object.getPrototypeOf(v));
+const range=(v,lo,hi)=>Number.isFinite(v)&&v>=lo&&v<=hi;
+const rankOf=v=>Number.isInteger(v)&&range(v,1,6);
+function validateConfig(config){
+ if(!isPlain(config))return null;
+ if(config.kind==='preset'&&['trend','revert','breakout'].includes(config.key))return {kind:'preset',key:config.key};
+ if(config.kind==='line'&&typeof config.line==='string')return {kind:'line',line:rule().normalize(config.line)};
+ if(config.kind==='forge')return {kind:'forge',squad:loadout().validate(config.squad)};
+ return null;
+}
+function shape(run,ordinal,exp,stored=false){
+ if(!isPlain(run)||run.date!==dateOf(ordinal)||run.exp!==exp)return null;
+ const tag='R4:'+run.date,seed=run.seed;
+ if(!(seed===tag||exp&&seed===tag+':X'||Number.isInteger(seed)&&range(seed,0,0xffffffff)))return null;
+ const {rank,net,maxDD,fees}=run;
+ const grade=isPlain(run.grade)?run.grade.score:run.grade;
+ if(!rankOf(rank)||!range(net,-1,1e9)||!range(maxDD,0,1)||!range(fees,0,1e9)||!range(grade,.1,100))return null;
+ const config=validateConfig(run.config);
+ if(!config||JSON.stringify(config).length>18000)return null;
+ const out={date:run.date,seed,exp,config,rank,net,maxDD,fees,grade};
+ if(stored){
+  if(!Number.isSafeInteger(run.chain)||run.chain<1||run.chain>4000000||!rankOf(run.bestRank)||run.bestRank>rank)return null;
+  out.chain=run.chain;out.bestRank=run.bestRank;
+ }
+ return out;
+}
+function create(storage){
+ let available=true;
+ try{available=!!storage&&typeof storage.getItem==='function'&&typeof storage.setItem==='function';}catch{available=false;}
+ function readSlot(ordinal,exp){
+  if(!available)return null;
+  let raw;
+  try{raw=storage.getItem(slot(ordinal,exp));}catch{available=false;return null;}
+  if(typeof raw!=='string'||raw.length>18500)return null;
+  try{
+   const saved=JSON.parse(raw);
+   const t=clock(saved?.date);
+   if(!t||slot(t.ordinal,exp)!==slot(ordinal,exp))return null;
+   const entry=shape(saved,t.ordinal,exp,true);
+   return entry?{entry,ordinal:t.ordinal}:null;
+  }catch{return null;}
+ }
+ function read(ordinal,exp){
+  const found=readSlot(ordinal,exp);
+  return found?.ordinal===ordinal?found.entry:null;
+ }
+ function bestInSlots(ordinal,exp){
+  let best=null;
+  for(let offset=0;offset<WINDOW&&available;offset++){
+   const found=readSlot(ordinal-offset,exp);
+   if(found&&found.ordinal<=ordinal)best=best===null?found.entry.bestRank:Math.min(best,found.entry.bestRank);
+  }
+  return best;
+ }
+ function rankedInWindow(ordinal,exp){
+  const out=[];
+  for(let offset=0;offset<WINDOW&&available;offset++){
+   const entry=read(ordinal-offset,exp);
+   if(entry)out.push(entry);
+  }
+  return out;
+ }
+ function snapshot(now,exp=false){
+  const t=clock(now);
+  if(!t||typeof exp!=='boolean')return {date:null,hasToday:false,streak:0,bestRank:null,history:[],available};
+  const history=rankedInWindow(t.ordinal,exp);
+  const recent=history[0];
+  const hasToday=recent?.date===t.iso;
+  const streak=recent&&(hasToday||recent.date===dateOf(t.ordinal-1))?recent.chain:0;
+  let bestRank=history.length?null:bestInSlots(t.ordinal,exp);
+  for(const entry of history)bestRank=bestRank===null?entry.bestRank:Math.min(bestRank,entry.bestRank);
+  return {date:t.iso,hasToday,streak,bestRank,history,available};
+ }
+ function record(run,{now,eligible=true}={}){
+  const t=clock(now);
+  if(!eligible||!t||run?.date!==t.iso)return 'practice';
+  if(!available)return 'untracked';
+  if(typeof run.exp!=='boolean')return 'untracked';
+  let candidate;
+  try{candidate=shape(run,t.ordinal,run.exp);}catch{return 'untracked';}
+  if(!candidate)return 'untracked';
+  const existing=readSlot(t.ordinal,run.exp);
+  if(existing?.ordinal===t.ordinal)return 'practice';
+  if(existing?.ordinal>t.ordinal)return 'untracked'; // Don't overwrite a newer slot if the device clock went backward.
+  const prior=read(t.ordinal-1,run.exp),best=bestInSlots(t.ordinal,run.exp);
+  if(!available)return 'untracked';
+  candidate.chain=prior?prior.chain+1:1;
+  candidate.bestRank=Math.min(candidate.rank,best??candidate.rank);
+  try{
+   const name=slot(t.ordinal,run.exp),value=JSON.stringify(candidate);
+   if(read(t.ordinal,run.exp))return 'practice';
+   if(!available)return 'untracked';
+   // Single-key write; localStorage is per browser origin and not a server-side lock.
+   storage.setItem(name,value);
+   const saved=storage.getItem(name);
+   if(saved===value)return 'ranked';
+   if(read(t.ordinal,run.exp))return 'practice';
+   available=false;return 'untracked';
+  }catch{available=false;return 'untracked';}
+ }
+ return Object.freeze({record,snapshot,countdown});
+}
+const api=Object.freeze({create,countdown,WINDOW,BASE});
+if(IS_NODE)module.exports=api;else root.RogueJournal=api;
+})(typeof globalThis==='undefined'?this:globalThis);
+
+;
+(function(root){
+'use strict';
+const WINDOW=10,HISTORY=120,PERCENTILE=.80,DD_FLOOR=.0001,TICKS=252,EPS=1e-12;
+const STANDARD=['bull','crash','range','rug'];
+function make(level,name,fr,rooms,bps,limit,hurdle,{funding=0,peakBps=0,tape='standard'}={}){
+ const slippage=peakBps?Object.freeze({peakBps,extraBps:peakBps-bps,window:WINDOW,history:HISTORY,percentile:PERCENTILE}):null;
+ return Object.freeze({level,name,fr,rooms:Object.freeze(rooms.slice()),ticks:rooms.length*TICKS,
+  bps,limit,hurdle:Object.freeze(hurdle),funding,slippage,tape,ascension:level>5?level-5:null});
+}
+const FLOORS=Object.freeze([
+ make(1,'Retail Sandbox','Bac à sable retail',['bull'],15,.25,{netAbove:0}),
+ make(2,'Prop Desk Trial','Épreuve du desk prop',['bull','range'],30,.20,{buyHold:true}),
+ make(3,'Liquidity Crunch','Crise de liquidité',['range','crash'],30,.18,{netAbove:.05},{peakBps:100}),
+ make(4,"Risk Manager’s Axe",'La hache du risk manager',['range','rug'],30,.12,{beats:3}),
+ make(5,'The 4-Room Boss','Le boss des quatre salles',STANDARD,30,.15,{buyHold:true}),
+ make(6,'Funding Squeeze','Piège de financement',['crash','rug'],35,.14,{beats:4},{funding:4}),
+ make(7,'Flash Crash Gauntlet','Le défi des krachs éclair',['bull','range','bull'],35,.12,{netAbove:.10},{tape:'flash'}),
+ make(8,'Choppy Purgatory','Purgatoire du marché haché',['range','range','range'],40,.12,{calmarAbove:1},{tape:'chop'}),
+ make(9,'Execution Hell','Enfer de l’exécution',['range','crash','bull','rug'],45,.10,{beats:4,netAbove:.12},{peakBps:165,funding:4}),
+ make(10,'Jane Street Final Boss','Boss final Jane Street',STANDARD,50,.10,{beats:5,calmarAbove:1.5},{peakBps:170})
+]);
+function floor(level){
+ if(!Number.isSafeInteger(level)||level<1)return null;
+ if(level<=FLOORS.length)return FLOORS[level-1];
+ const depth=level-10;
+ // Keep effective fees within the ledger's 10,000 bp domain at extreme depth.
+ const bps=Math.min(9880,50+5*depth), limit=Math.max(60,100-5*depth)/1000;
+ return make(level,'Endless Depth '+depth,'Profondeur infinie '+depth,STANDARD,bps,limit,
+  {beats:5,calmarAbove:1.5},{peakBps:bps+120,tape:'endless'});
+}
+function campaignProfile(value){
+ const p=floor(typeof value==='number'?value:value?.level);
+ if(!p)throw new RangeError('Unknown Gauntlet floor');
+ return p;
+}
+function hashSeed(seed,level,index){
+ let x=(seed^Math.imul(level,0x9e3779b9)^Math.imul(index+1,0x6d2b79f5))>>>0;
+ x=Math.imul(x^(x>>>16),0x7feb352d)>>>0;x=Math.imul(x^(x>>>15),0x846ca68b)>>>0;
+ return (x^(x>>>16))>>>0;
+}
+function random(seed){
+ let x=seed;
+ return ()=>{x=(Math.imul(x,1664525)+1013904223)>>>0;return x/4294967296;};
+}
+function modify(room,mode,depth=0){
+ const {warmup,ticks,seed}=room, prices=room.prices.slice(0,warmup);
+ const rng=random(seed^0xf17e54ba);
+ if(mode==='flash'||mode==='endless'){
+  // One two-close shock per room, in an interior window. Products are exact
+  // to floating-point tolerance and no phase/hazard metadata reaches the DSL.
+  const gap=32+Math.floor(rng()*(ticks-64));
+  // Endless starts just beyond the campaign gap band and caps at 35–41%;
+  // each leg stays strictly above zero, including at the largest floor.
+  const total=.12+Math.min(.23,.06+.008*depth)*(mode==='endless'?1:0)+.06*rng();
+  const first=1-total*(.35+.30*rng()), second=(1-total)/first;
+  for(let t=0;t<=ticks;t++){
+   const i=warmup+t;
+   const move=t===gap?first:t===gap+1?second:room.prices[i]/room.prices[i-1];
+   prices.push(prices[i-1]*move);
+  }
+ }else{
+  // Discrete mean-reverting log-price noise (AR(1), phi=.57). No forward terms.
+  const anchor=prices.at(-1),phi=.57;
+  let gap=0;
+  for(let t=0;t<=ticks;t++){
+   gap=phi*gap+.035*(2*rng()-1);
+   prices.push(anchor*Math.exp(gap));
+  }
+ }
+ return Object.freeze({...room,prices:Object.freeze(prices)});
+}
+function markets(E,level,seed,attempt=0){
+ const p=campaignProfile(level);
+ if(!Number.isInteger(seed)||seed<0||seed>0xffffffff)throw new RangeError('Gauntlet seed must be uint32');
+ if(!Number.isSafeInteger(attempt)||attempt<0)throw new RangeError('Gauntlet attempt must be a nonnegative safe integer');
+ // Keep the 1–10 attempt-zero salt unchanged, then add a separate retry domain
+ // and fold high words as well so values beyond uint32 do not repeat immediately.
+ const hi=n=>Math.floor(n/4294967296);
+ const retrySeed=attempt===0?seed:hashSeed(seed^hi(attempt),attempt,0x765d);
+ const input=(retrySeed^hi(p.level))>>>0;
+ return Object.freeze(p.rooms.map((id,i)=>{
+  const room=E.room(hashSeed(input,p.level,i),id);
+  if(p.tape==='standard')return room;
+  return modify(room,p.tape,p.level-10);
+ }));
+}
+function rates(profile,room){
+ const p=campaignProfile(profile),{prices,warmup,ticks}=room??{};
+ if(!Array.isArray(prices)||ticks!==TICKS||!Number.isInteger(warmup)||warmup<WINDOW+HISTORY+1||
+    prices.length!==warmup+ticks+1||Array.from(prices).some(x=>!Number.isFinite(x)||x<=0))throw new RangeError('Malformed Gauntlet room');
+ if(!p.slippage)return Object.freeze(Array(ticks).fill(p.bps));
+ // Standard deviation of 10 simple close-to-close returns, trailing 120
+ // completed windows excluding the latest window. Nearest-rank percentile.
+ function sd(end){
+  let sum=0;const rs=[];
+  for(let i=end-WINDOW+1;i<=end;i++){
+   const r=prices[i]/prices[i-1]-1;rs.push(r);sum+=r;
+  }
+  const mean=sum/WINDOW;
+  return Math.sqrt(rs.reduce((a,r)=>a+(r-mean)**2,0)/WINDOW);
+ }
+ const history=Array.from({length:HISTORY},(_,k)=>sd(warmup-1-HISTORY+k));
+ const out=[];
+ for(let tick=0;tick<ticks;tick++){
+  // The target may execute on close(warmup+tick). That close is NOT in either
+  // the measured volatility or the comparison sample for this tick.
+  const here=sd(warmup+tick-1);
+  const cutoff=history.slice().sort((a,b)=>a-b)[Math.ceil(PERCENTILE*HISTORY)-1];
+  out.push(here>cutoff?p.slippage.peakBps:p.bps);
+  history.shift();history.push(here);
+ }
+ return Object.freeze(out);
+}
+const bps=value=>Math.round(value*10000)||0;
+const yieldOf=run=>typeof run==='number'?run:run?.net;
+const validNet=n=>Number.isFinite(n)&&n>=-1&&n<=Number.MAX_SAFE_INTEGER/10000;
+function verdict(profile,{player,benchmark,rivals}={}){
+ const p=campaignProfile(profile), net=yieldOf(player), dd=player?.maxDD;
+ const calmar=validNet(net)&&Number.isFinite(dd)&&dd>=0&&dd<=1?net/Math.max(DD_FLOOR,dd):null;
+ const rivalNets=Array.isArray(rivals)?rivals.map(yieldOf):[];
+ const beats=validNet(net)&&rivalNets.length===5&&Array.from(rivalNets).every(validNet)?
+  rivalNets.filter(x=>bps(x)<bps(net)).length:0;
+ const actualTicks=player?.completedTicks??player?.ticks??(Array.isArray(player?.equity)?player.equity.length-1:null);
+ const limit=Number.isFinite(player?.limit)?Math.min(p.limit,player.limit):p.limit;
+ const healthy=calmar!==null&&net>-1&&actualTicks===p.ticks&&player?.completed!==false&&
+  (!Array.isArray(player?.equity)||player.equity.length===p.ticks+1)&&dd<limit-EPS&&
+  !player?.liquidated&&player?.liquidationTick==null&&!player?.insolvent;
+ const h=p.hurdle;
+ const buyHold=yieldOf(benchmark);
+ // Comparing reconstructed NAV levels avoids treating 1.05 - 1 as strictly
+ // better than 5% merely because of floating-point cancellation.
+ const cleared=healthy&&(h.netAbove===undefined||1+net>1+h.netAbove)&&
+  (!h.buyHold||validNet(buyHold)&&bps(net)>bps(buyHold))&&(h.beats===undefined||beats>=h.beats)&&
+  (h.calmarAbove===undefined||1+net>1+h.calmarAbove*Math.max(DD_FLOOR,dd));
+ return {cleared,calmar,beats};
+}
+const api=Object.freeze({FLOORS,floor,markets,rates,verdict,DD_FLOOR});
+if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.RogueGauntlet=api;
+})(typeof globalThis==='undefined'?this:globalThis);
+
+;
+(function(root){
+'use strict';
+const common=typeof module!=='undefined'&&module.exports;
+const EPS=1e-12;
+function run({E,profile,rooms,plan,contract=null,rates}={}){
+ if(!E||typeof E.metric!=='function'||!Number.isFinite(profile?.limit)||profile.limit<=0||profile.limit>=1||
+    !Array.isArray(rooms)||!rooms.length||!Array.isArray(plan)||!plan.length||
+    ![null,'maker','cooldown','leverage','hedge'].includes(contract))throw Error('Invalid Gauntlet run.');
+ const sleeves=plan.filter(s=>s?.weight>0);
+ const allocation=sleeves.reduce((sum,s)=>sum+s.weight,0);
+ if(!plan.every(s=>Number.isFinite(s?.weight)&&s.weight>=0&&typeof s.decide==='function')||
+    Math.abs(allocation-1)>1e-10)throw Error('Invalid Gauntlet sleeve weights.');
+ const limit=profile.limit-(contract==='leverage'?.03:0),funding=profile.funding??0;
+ if(limit<=0||!Number.isFinite(funding)||funding<0||funding>10000)throw Error('Invalid Gauntlet hazard.');
+ const plannedTicks=rooms.reduce((sum,r)=>{
+  if(!Array.isArray(r?.prices)||!Number.isInteger(r.warmup)||r.warmup<1||!Number.isInteger(r.ticks)||r.ticks<1||
+     r.prices.length!==r.warmup+r.ticks+1)throw Error('Invalid Gauntlet room.');
+  return sum+r.ticks;
+ },0);
+ const chooseRates=rates??(common?require('./gauntlet.cjs'):root.RogueGauntlet)?.rates;
+ if(typeof chooseRates!=='function')throw Error('Missing Gauntlet fee schedule.');
+ const out={equity:[1],gross:[1],laser:[1-limit],feesByBar:[0],positions:[],endpoints:[],roomStats:[],
+  costs:0,feeBreakdown:{turnover:0,funding:0,hedge:0},trades:0,maxDD:0,liquidationTick:null,plannedTicks,limit};
+ let peak=1;
+ const ledger=cash=>({cash,shares:0});
+ function price(p){
+  if(!Number.isFinite(p)||p<=0)throw Error('Invalid Gauntlet price.');
+  return p;
+ }
+ function value(l,p){
+  const n=l.cash+l.shares*p;
+  if(!Number.isFinite(n))throw Error('Invalid Gauntlet equity.');
+  return Math.max(0,n);
+ }
+ function fill(l,p,target,cost=0){
+  const n=Math.max(0,value(l,p)-cost);
+  l.shares=n*target/p;l.cash=n*(1-target);
+  return n;
+ }
+ function turnover(pos,target,bps){
+  if(contract!=='maker')return Math.abs(pos-target)*bps/10000;
+  const reduction=Math.sign(pos)===Math.sign(target)?Math.max(0,Math.abs(pos)-Math.abs(target)):Math.abs(pos);
+  return .007*reduction;
+ }
+ const safeCost=(n,cost)=>Math.min(n,cost);
+ const breached=(n,h)=>1-n/h>=limit-EPS;
+ const sum=(states,key,p)=>states.reduce((total,s)=>total+value(s[key],p),0);
+ for(const room of rooms){
+  const {warmup,ticks,prices}=room, schedule=chooseRates(profile,room);
+  if(!Array.isArray(schedule)||schedule.length!==ticks)throw Error('Invalid Gauntlet fee schedule.');
+  const netStart=out.equity.at(-1),grossStart=out.gross.at(-1);
+  const states=sleeves.map(({weight,decide})=>({weight:weight/allocation,decide,net:ledger(netStart*weight/allocation),
+   raw:ledger(grossStart*weight/allocation),target:0,entry:null,entryTick:-1,knownPeak:netStart*weight/allocation}));
+  let roomPeak=netStart,roomDD=0;
+  for(let t=0;t<ticks;t++){
+   const tick=out.equity.length,i=warmup+t,last=price(prices[i-1]),current=price(prices[i]),bps=schedule[t];
+   if(!Number.isFinite(bps)||bps<0||bps>10000)throw Error('Invalid Gauntlet fee rate.');
+   const priorPrices=Object.freeze(prices.slice(0,i));
+   if(t===0)priorPrices.forEach(price);
+   const metric=(name,n)=>E.metric(priorPrices,name,n);
+   const paid={turnover:0,funding:0,hedge:0};
+   for(const s of states){
+    const visible=value(s.net,last);
+    s.knownPeak=Math.max(s.knownPeak,visible);
+    const pos=s.target,barsInTrade=s.entry===null?0:t-s.entryTick;
+    const tradePnl=s.entry===null?0:Math.sign(pos)*(last/s.entry-1);
+    const dd=s.knownPeak?Math.max(0,1-visible/s.knownPeak):0;
+    // DSL state is in target units, so a "hold pos" rule cannot compound leverage.
+    const state=Object.freeze({pos:contract==='leverage'?pos/1.5:pos,exposure:pos,
+     barsInTrade,bars_in_trade:barsInTrade,tradePnl,trade_pnl:tradePnl,dd,peak_dd:dd});
+    const ctx=Object.freeze({priorPrices,close:last,lastClose:last,bar:t,tick:t,state,...state,metric});
+    let target=s.decide(ctx);
+    if(!Number.isFinite(target)||target< -1||target>1)throw Error('Position must be within −1 and +1.');
+    if(contract==='leverage')target*=1.5;
+    if(contract==='cooldown'&&s.entry!==null&&barsInTrade<10)target=pos;
+    const before=value(s.net,current),fee=safeCost(before,before*turnover(pos,target,bps));
+    paid.turnover+=fee;
+    if(Math.abs(target-pos)>EPS)out.trades++;
+    const netFill=fill(s.net,current,target,fee);
+    const borrow=safeCost(netFill,netFill*Math.max(0,-target)*funding/10000);
+    // Funding debits cash (it is not another change in target exposure).
+    s.net.cash-=borrow;paid.funding+=borrow;
+    fill(s.raw,current,target);
+    if(!target){s.entry=null;s.entryTick=-1;}
+    else if(Math.sign(pos)!==Math.sign(target)){s.entry=current;s.entryTick=t;}
+    s.target=target;
+   }
+   const positions=states.reduce((n,s)=>n+s.weight*s.target,0);
+   const executionNAV=sum(states,'net',current);
+   let mark=current,liquidated=breached(executionNAV,peak);
+   if(!liquidated){
+    mark=price(prices[i+1]);
+    for(const s of states){
+     // The hedge credits 20% of a >3%-of-NAV adverse holding P&L,
+     // independent of trading and funding costs.
+     if(contract==='hedge'){
+      for(const l of [s.net,s.raw]){
+       const marketLoss=l.shares*(current-mark);
+       if(marketLoss>.03*value(l,current))l.cash+=.20*marketLoss;
+      }
+      if(tick%25===0){
+       const premium=.0015*value(s.net,mark);
+       s.net.cash-=premium;paid.hedge+=premium;
+      }
+     }
+    }
+    const beforeClose=sum(states,'net',mark);
+    peak=Math.max(peak,beforeClose);roomPeak=Math.max(roomPeak,beforeClose);
+    liquidated=breached(beforeClose,peak);
+   }
+   if(liquidated||t===ticks-1){
+    for(const s of states){
+     const n=value(s.net,mark),fee=n*turnover(s.target,0,bps);
+     paid.turnover+=fee;
+     if(Math.abs(s.target)>EPS)out.trades++;
+     fill(s.net,mark,0,fee);fill(s.raw,mark,0);
+    }
+   }
+   const nav=sum(states,'net',mark),raw=sum(states,'raw',mark);
+   peak=Math.max(peak,nav);roomPeak=Math.max(roomPeak,nav);
+   // Track a stop even when it is the scheduled exit fee that trips the barrier.
+   liquidated=liquidated||breached(nav,peak);
+   if(liquidated)out.liquidationTick=tick;
+   const charge=paid.turnover+paid.funding+paid.hedge;
+   out.costs+=charge;
+   for(const key of Object.keys(paid))out.feeBreakdown[key]+=paid[key];
+   out.equity.push(nav);out.gross.push(raw);out.feesByBar.push(charge);out.positions.push(positions);
+   out.laser.push(peak*(1-limit));out.maxDD=Math.max(out.maxDD,1-nav/peak);
+   roomDD=Math.max(roomDD,1-nav/roomPeak);
+   if(liquidated)break;
+  }
+  out.endpoints.push(out.equity.length-1);
+  out.roomStats.push({maxDD:roomDD,survived:out.liquidationTick===null,end:out.equity.length-1});
+  if(out.liquidationTick!==null)break;
+ }
+ out.ticks=out.equity.length-1;
+ out.liquidated=out.liquidationTick!==null;
+ out.completed=!out.liquidated&&out.ticks===plannedTicks;
+ out.net=out.equity.at(-1)-1;
+ out.grossReturn=out.gross.at(-1)-1;
+ out.feeDrag=out.grossReturn-out.net;
+ out.insolvent=out.equity.at(-1)<=0;
+ out.insolventAt=out.insolvent?out.liquidationTick:null;
+ out.finalPosition=0;
+ return out;
+}
+const api=Object.freeze({run});
+if(common)module.exports=api;else root.RogueGauntletLedger=api;
+})(typeof globalThis==='undefined'?this:globalThis);
+
+;
+(function(root){
+'use strict';
+const KEY='alpha-dungeon.gauntlet.v1';
+const MAX_FLOOR=1000000;
+const STORY_FLOORS=10,LIVES=3;
+const IDS=Object.freeze(['maker','cooldown','leverage','hedge']);
+const MAX_UINT=0xffffffff;
+const uint=v=>Number.isInteger(v)&&v>=0&&v<=MAX_UINT;
+function mix(n){
+ n=Math.imul(n^(n>>>16),0x7feb352d)>>>0;
+ n=Math.imul(n^(n>>>15),0x846ca68b)>>>0;
+ return (n^(n>>>16))>>>0;
+}
+function floorOffers(seed,level){
+ if(!uint(seed)||!Number.isInteger(level)||level<2||level>MAX_FLOOR)return Object.freeze([]);
+ let state=mix(seed^Math.imul(level,0x9e3779b9));
+ const pool=IDS.slice();
+ for(let i=pool.length-1;i>0;i--){
+  state=mix((state+0x9e3779b9)>>>0);
+  const j=state%(i+1);
+  [pool[i],pool[j]]=[pool[j],pool[i]];
+ }
+ return Object.freeze(pool.slice(0,3));
+}
+function init(seed,generation=0,receipt=null){return {v:2,seed,generation,selected:1,clears:0,contracts:'-',lives:LIVES,attempts:{},receipt};}
+const int=(x,min,max)=>Number.isInteger(x)&&x>=min&&x<=max;
+function parse(raw,maxFloor){
+ if(typeof raw!=='string'||raw.length>MAX_FLOOR+2000)return null;
+ try{
+  let x=JSON.parse(raw);
+  if(!x||!uint(x.seed)||!int(x.clears,0,maxFloor)||!int(x.selected,1,Math.min(maxFloor,x.clears+1)))return null;
+  if(x.v===1){
+   if(Object.keys(x).sort().join(',')!=='clears,contracts,seed,selected,v'||!Array.isArray(x.contracts)||
+      x.contracts[0]!==null||x.contracts.some((id,i)=>i>0&&!floorOffers(x.seed,i+1).includes(id)))return null;
+   x={...init(x.seed),clears:x.clears,selected:x.selected,contracts:'-'+x.contracts.slice(1).map(id=>IDS.indexOf(id)).join('')};
+  }
+  if(x.v!==2||!uint(x.generation)||!int(x.lives,1,LIVES)||typeof x.contracts!=='string'||!/^-[0-3]*$/.test(x.contracts)||
+     x.contracts.length<Math.max(1,x.clears)||x.contracts.length>Math.min(maxFloor,x.clears+1)||
+     !x.attempts||typeof x.attempts!=='object'||Array.isArray(x.attempts))return null;
+  const entries=Object.entries(x.attempts);
+  if(entries.some(([level,n])=>!/^\d+$/.test(level)||!int(+level,1,x.contracts.length)||!int(n,1,LIVES-1))||
+     entries.reduce((sum,[,n])=>sum+n,0)!==LIVES-x.lives)return null;
+  const r=x.receipt;
+  if(r!==null&&(!r||!uint(r.seed)||!int(r.level,1,maxFloor)||!int(r.attempt,0,LIVES-1)||
+      !int(r.lives,0,LIVES-1)||r.wiped!==(r.lives===0)||typeof r.attemptId!=='string'||
+      !/^\d+:\d+:\d+:\d+$/.test(r.attemptId)||r.attemptId.length>40||
+      r.tick!==null&&!int(r.tick,1,10000000)))return null;
+  return {v:2,seed:x.seed,generation:x.generation,selected:x.selected,clears:x.clears,
+   contracts:x.contracts,lives:x.lives,attempts:x.attempts,receipt:r&&
+   {seed:r.seed,level:r.level,attempt:r.attempt,attemptId:r.attemptId,lives:r.lives,wiped:r.wiped,tick:r.tick}};
+ }catch{return null;}
+}
+function create(storage,{newSeed,maxFloor=MAX_FLOOR}={}){
+ if(!Number.isInteger(maxFloor)||maxFloor<1||maxFloor>MAX_FLOOR)throw new RangeError('Invalid floor count.');
+ let available=true;
+ try{available=!!storage&&typeof storage.getItem==='function'&&typeof storage.setItem==='function';}catch{available=false;}
+ let serial=0,state;
+ function nextSeed(previous){
+  let seed;
+  try{seed=typeof newSeed==='function'?newSeed():newSeed;}catch{}
+  if(!uint(seed)){
+   try{seed=root.crypto.getRandomValues(new Uint32Array(1))[0];}catch{}
+  }
+  if(!uint(seed))seed=mix((Date.now()+(++serial)*0x9e3779b9)>>>0);
+  return seed===previous?((previous+0x9e3779b9)>>>0):seed;
+ }
+ function load(){
+  if(!available)return null;
+  try{return parse(storage.getItem(KEY),maxFloor);}catch{available=false;return null;}
+ }
+ function save(){
+  if(!available)return;
+  try{
+   const json=JSON.stringify(state);
+   storage.setItem(KEY,json);
+   if(storage.getItem(KEY)!==json)available=false;
+  }catch{available=false;}
+ }
+ state=load();
+ if(!state)state=init(nextSeed());
+ save();
+ function refresh(){const stored=load();if(stored)state=stored;}
+ function highest(){return Math.min(maxFloor,state.clears+1);}
+ function waiting(){return state.contracts.length<highest()?highest():null;}
+ function attemptFor(level){return state.attempts[level]??0;}
+ function identity(level){return [state.generation,state.seed,level,attemptFor(level)].join(':');}
+ function snapshot(){
+  const unlocked=highest(),pending=waiting(),clears=state.clears;
+  const contracts=Object.freeze(Array.from(state.contracts.slice(0,STORY_FLOORS),c=>IDS[+c]??null));
+  return Object.freeze({
+   seed:state.seed,unlocked,selected:state.selected,lives:state.lives,attempt:attemptFor(state.selected),
+   attemptId:identity(state.selected),receipt:state.receipt&&Object.freeze({...state.receipt}),clears,
+   cleared:Object.freeze(Array.from({length:Math.min(STORY_FLOORS,clears)},(_,i)=>i+1)),
+   contract:IDS[+state.contracts[state.selected-1]]??null,contracts,pending,
+   offers:pending===null?Object.freeze([]):floorOffers(state.seed,pending),
+   available,maxFloor,canPlay:state.selected!==pending,completed:clears===maxFloor
+  });
+ }
+ function selectFloor(level){
+  refresh();
+  if(Number.isInteger(level)&&level>=1&&level<=highest()&&level!==state.selected){
+   state.selected=level;save();
+  }
+  return snapshot();
+ }
+ function record(result){
+  refresh();
+  if(!result||result.level!==state.selected||result.level===waiting()||
+    result.seed!==undefined&&result.seed!==state.seed||
+    result.attemptId!==undefined&&result.attemptId!==identity(result.level))return snapshot();
+  if(result.liquidated===true){
+   if(result.attemptId!==identity(result.level))return snapshot();
+   const lives=state.lives-1,tick=int(result.liquidationTick,1,10000000)?result.liquidationTick:null;
+   const receipt={seed:state.seed,level:result.level,attempt:attemptFor(result.level),attemptId:result.attemptId,lives,wiped:lives===0,tick};
+   if(lives===0)state=init(nextSeed(state.seed),(state.generation+1)>>>0,receipt);
+   else {state.attempts[result.level]=receipt.attempt+1;state.lives=lives;state.receipt=receipt;}
+   save();return snapshot();
+  }
+  if(result.cleared!==true||result.level!==state.clears+1||result.level>maxFloor)return snapshot();
+  state.clears++;state.receipt=null;save();return snapshot();
+ }
+ function choose(id){
+  refresh();
+  const level=waiting();
+  if(level!==null&&floorOffers(state.seed,level).includes(id)){
+   state.contracts+=IDS.indexOf(id);state.selected=level;save();
+  }
+  return snapshot();
+ }
+ function reset(){
+  refresh();
+  state=init(nextSeed(state.seed),(state.generation+1)>>>0);save();return snapshot();
+ }
+ return Object.freeze({snapshot,selectFloor,record,choose,reset});
+}
+const api=Object.freeze({create,floorOffers,IDS,MAX_FLOOR,KEY});
+if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.RogueGauntletProgress=api;
+})(typeof globalThis==='undefined'?this:globalThis);
+
+;
+(function(root){
+'use strict';
+const base=['close','pos','bars_in_trade','trade_pnl','dd','peak_dd'];
+const indicators=['sma','ema','return','rsi','volatility','breakoutGap'];
+const metricNames={
+ close:['Prix connu','Last close'],pos:['Position','Position'],bars_in_trade:['Barres en position','Bars in position'],
+ trade_pnl:['P&L du trade','Trade P&L'],dd:['Drawdown','Drawdown'],peak_dd:['Baisse depuis le pic','Drawdown from peak'],
+ sma:['Moyenne simple','Simple moving average'],ema:['Moyenne exponentielle','Exponential moving average'],
+ return:['Rendement','Return'],rsi:['RSI','RSI'],volatility:['Volatilité','Volatility'],breakoutGap:['Distance au plus haut','Gap to high']
+};
+function mount(container,{lang='en',squad=null,onSave=()=>{},onError=()=>{}}={}){
+ const F=typeof module!=='undefined'&&module.exports?require('../engine/loadout.cjs'):root.RogueLoadout;
+ const doc=container.ownerDocument,t=(fr,en)=>lang==='fr'?fr:en;
+ const first=()=>({metric:'return',window:8,op:'>',value:.01});
+ const blankRule=()=>({when:[first()],join:'all',target:.5});
+ const blankSleeve=()=>({weight:1,rules:[blankRule()],otherwise:'cash'});
+ let draft;
+ try{
+  draft=squad?JSON.parse(JSON.stringify(F.validate(squad))):{name:t('Ma stratégie','My strategy'),sleeves:[blankSleeve()]};
+ }catch(e){onError(e.message);return;}
+ const make=(tag,label,cls)=>{const a=doc.createElement(tag);if(label!==undefined)a.textContent=label;if(cls)a.className=cls;return a;};
+ const button=(label,fn)=>{const b=make('button',label);b.type='button';b.onclick=fn;return b;};
+ const field=(label,control)=>{const a=make('label',label,'rogue-forge__field');a.append(control);return a;};
+ const select=(options,current,change)=>{const e=make('select');options.forEach(([v,label])=>{const o=make('option',label);o.value=v;e.append(o);});e.value=current;e.onchange=()=>change(e.value);return e;};
+ const number=(value,min,max,step,change)=>{const e=make('input');e.type='number';if(min!==null)e.min=min;if(max!==null)e.max=max;e.step=step;e.value=value??'';e.oninput=()=>change(e.value===''?null:Number(e.value));return e;};
+ const equal=()=>{const n=draft.sleeves.length;draft.sleeves.forEach(s=>s.weight=1/n);};
+ function draw(){
+  container.replaceChildren();
+  const ui=make('section',undefined,'rogue-forge');
+  const name=make('input');name.type='text';name.maxLength=80;name.value=draft.name;name.oninput=()=>{draft.name=name.value;};
+  ui.append(field(t('Nom','Name'),name),make('p',t('La première règle satisfaite l’emporte. Poids totaux : 1. Cible : -1 (short), 0 (cash), 1 (long).','First matching rule wins. Weights must total 1. Target: -1 short, 0 cash, 1 long.'),'rogue-forge__hint'));
+  draft.sleeves.forEach((s,i)=>{
+   const panel=make('fieldset',undefined,'rogue-forge__sleeve');
+   panel.append(make('legend',t('Chevalier ','Sleeve ')+(i+1)));
+   const top=make('div',undefined,'rogue-forge__row');
+   top.append(field(t('Poids','Weight'),number(s.weight,0,1,'any',v=>s.weight=v)),field(t('Sans signal','Fallback'),select([['cash',t('Cash','Cash')],['hold',t('Maintenir','Hold')]],s.otherwise,v=>s.otherwise=v)));
+   if(draft.sleeves.length>1)top.append(button(t('Retirer ce chevalier','Remove sleeve'),()=>{draft.sleeves.splice(i,1);equal();draw();}));
+   panel.append(top);
+   s.rules.forEach((r,j)=>{
+    const card=make('section',undefined,'rogue-forge__rule');
+    const actions=make('div',undefined,'rogue-forge__row');
+    actions.append(make('strong',t('Règle ','Rule ')+(j+1)));
+    const shift=d=>{[s.rules[j],s.rules[j+d]]=[s.rules[j+d],s.rules[j]];draw();};
+    const up=button('↑',()=>shift(-1)),down=button('↓',()=>shift(1));
+    up.disabled=j===0;down.disabled=j===s.rules.length-1;
+    up.setAttribute('aria-label',t('Monter la règle ','Move rule up ')+(j+1));down.setAttribute('aria-label',t('Descendre la règle ','Move rule down ')+(j+1));
+    actions.append(up,down);
+    if(s.rules.length>1)actions.append(button(t('Retirer','Remove'),()=>{s.rules.splice(j,1);draw();}));
+    card.append(actions);
+    const logic=make('div',undefined,'rogue-forge__row');
+    logic.append(field(t('Conditions','Conditions'),select([['all',t('Toutes (ET)','All (AND)')],['any',t('Une suffit (OU)','Any (OR)')]],r.join||'all',v=>r.join=v)),field(t('Cible','Target'),number(r.target,-1,1,'any',v=>r.target=v)));
+    card.append(logic);
+    r.when.forEach((c,k)=>{
+     const row=make('div',undefined,'rogue-forge__condition');
+     const options=[...base,...indicators].map(m=>[m,t(...metricNames[m])]);
+     row.append(field(t('Mesure','Metric'),select(options,c.metric,v=>{c.metric=v;if(indicators.includes(v)){c.window=c.window??8;}else delete c.window;draw();})));
+     if(indicators.includes(c.metric))row.append(field(t('Fenêtre','Window'),number(c.window,2,20,1,v=>c.window=v)));
+     row.append(field(t('Comparaison','Comparator'),select(['<','<=','>','>=','=='].map(v=>[v,v]),c.op,v=>c.op=v)),field(t('Seuil','Threshold'),number(c.value,-1e9,1e9,'any',v=>c.value=v)));
+     if(r.when.length>1)row.append(button(t('Retirer cette condition','Remove condition'),()=>{r.when.splice(k,1);draw();}));
+     card.append(row);
+    });
+    if(r.when.length<4)card.append(button(t('Ajouter une condition','Add condition'),()=>{r.when.push(first());draw();}));
+    panel.append(card);
+   });
+   if(s.rules.length<8)panel.append(button(t('Ajouter une règle','Add rule'),()=>{s.rules.push(blankRule());draw();}));
+   ui.append(panel);
+  });
+  const footer=make('div',undefined,'rogue-forge__row rogue-forge__footer');
+  if(draft.sleeves.length<3)footer.append(button(t('Ajouter un chevalier','Add sleeve'),()=>{draft.sleeves.push(blankSleeve());equal();draw();}));
+  if(draft.sleeves.length>1)footer.append(button(t('Équilibrer les poids','Equal weights'),()=>{equal();draw();}));
+  const status=make('p',undefined,'rogue-forge__error');status.setAttribute('role','alert');
+  const save=button(t('Enregistrer la stratégie','Save strategy'),()=>{
+   status.textContent='';
+   let safe;
+   try{safe=F.validate(draft);}catch(e){status.textContent=e.message;onError(e.message);return;}
+   onSave(safe);
+  });
+  save.className='rogue-forge__save';footer.append(save);ui.append(footer,status);container.append(ui);
+ }
+ draw();
+}
+const api=Object.freeze({mount});
+if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.RogueForge=api;
+})(typeof globalThis==='undefined'?this:globalThis);
+
+;
+(function(root){
+'use strict';
+const loadout=typeof module!=='undefined'&&module.exports?require('./loadout.cjs'):root.RogueLoadout;
+const ALPH='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+const LIMIT=8192, PAYLOAD=6144, LEGACY_LINE_LIMIT=160, LINE_LIMIT=480, NAME_LIMIT=23, VERSION=1;
+const PRESETS=Object.freeze(['trend','revert','breakout']);
+const METRICS=['sma','ema','return','rsi','volatility','breakoutGap','close','pos','bars_in_trade','trade_pnl','dd','peak_dd'];
+const OPS=['<','<=','>','>=','=='];
+const num='[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)';
+const unit='(?:'+num+'|close|pos|bars_in_trade|trade_pnl|peak_dd|dd|(?:sma|ema|return|rsi|volatility|breakoutGap)\\([ \\t]*\\d{1,3}[ \\t]*\\))';
+const cond=new RegExp('^('+unit+')[ \\t]*(>=|<=|==|>|<)[ \\t]*('+unit+')(?:[ \\t]*\\?[ \\t]*('+num+')[ \\t]*:[ \\t]*('+num+'))?$');
+const scalar=new RegExp('^'+num+'$');
+const invalid=()=>{throw Error('Invalid ghost strategy or challenge.');};
+const tuple=(x,n)=>Array.isArray(x)&&x.length===n;
+function normalizeNumber(x,limit){
+ const v=Number(x);if(!Number.isFinite(v)||Math.abs(v)>limit)invalid();
+ if(v===0)return '0';
+ const [whole,fraction='']=x.replace(/^[+-]/,'').split('.');
+ const dec=fraction.replace(/0+$/,'');
+ return (v<0?'-':'')+(whole.replace(/^0+/,'')||'0')+(dec?'.'+dec:'');
+}
+function legacyLine(x){
+ if(typeof x!=='string'||x.length>LEGACY_LINE_LIMIT||/[\r\n\u2028\u2029]/.test(x))invalid();
+ x=x.replace(/\s/g,' ');
+ x=x.trim();if(scalar.test(x))return normalizeNumber(x,1);
+ const m=cond.exec(x);if(!m)invalid();
+ const operand=t=>{
+  if(scalar.test(t))return normalizeNumber(t,1e9);
+  return t.replace(/\([ \t]*(\d+)[ \t]*\)/,(_,n)=>{
+   if(+n<2||+n>200)invalid();return '('+Number(n)+')';
+  });
+ };
+ const a=operand(m[1]), b=operand(m[3]), yes=m[4]===undefined?'':normalizeNumber(m[4],1), no=m[5]===undefined?'':normalizeNumber(m[5],1);
+ const result=a+' '+m[2]+' '+b+(m[4]===undefined?'':' ? '+yes+' : '+no);
+ return result.length<=LEGACY_LINE_LIMIT?result:a+m[2]+b+(m[4]===undefined?'':'?'+yes+':'+no);
+}
+function enhancedLine(x){
+ if(typeof x!=='string'||x.length>LINE_LIMIT||/[\r\n\u2028\u2029]/.test(x))invalid();
+ const parser=typeof module!=='undefined'&&module.exports?require('./rule.cjs'):root.RogueRule;
+ const normalized=parser.normalize(x);
+ if(typeof normalized!=='string'||!normalized.length||normalized.length>LINE_LIMIT||/[^ -~]/.test(normalized))invalid();
+ return normalized;
+}
+function compactLine(x){
+ // Existing line plans keep their exact v1 wire representation. Only new DSL
+ // syntax uses tuple 3: changing the v1 envelope would invalidate old URLs.
+ try{return [1,legacyLine(x)];}catch{}
+ const normalized=enhancedLine(x);
+ // Excess input whitespace alone should not create a second canonical token.
+ try{return [1,legacyLine(normalized)];}catch{}
+ return [3,normalized];
+}
+function compact(plan){
+ if(!plan||typeof plan!=='object')invalid();
+ if(plan.kind==='preset'){
+  const key=PRESETS.indexOf(plan.key);if(key<0)invalid();return [0,key];
+ }
+ if(plan.kind==='line')return compactLine(plan.line);
+ if(plan.kind!=='forge')invalid();
+ const squad=loadout.validate(plan.squad);
+ return [2,squad.sleeves.map(s=>[s.weight,s.otherwise==='hold'?1:0,s.rules.map(r=>[r.target,r.when.map(c=>[METRICS.indexOf(c.metric),c.window??0,OPS.indexOf(c.op),c.value]),...(r.join==='any'?[1]:[])])])];
+}
+function expand(x){
+ if(!tuple(x,2))invalid();
+ if(x[0]===0&&PRESETS[x[1]]&&Number.isInteger(x[1]))return {kind:'preset',key:PRESETS[x[1]]};
+ if(x[0]===1)return {kind:'line',line:legacyLine(x[1])};
+ if(x[0]===3)return {kind:'line',line:enhancedLine(x[1])};
+ if(x[0]!==2||!Array.isArray(x[1])||x[1].length<1||x[1].length>3)invalid();
+ const sleeves=x[1].map(s=>{
+  if(!tuple(s,3)||![0,1].includes(s[1])||!Array.isArray(s[2])||s[2].length<1||s[2].length>8)invalid();
+  return {weight:s[0],otherwise:s[1]?'hold':'cash',rules:s[2].map(r=>{
+   if(!(tuple(r,2)||tuple(r,3)&&r[2]===1)||!Array.isArray(r[1])||r[1].length<1||r[1].length>4)invalid();
+   return {target:r[0],...(r[2]===1?{join:'any'}:{}),when:r[1].map(c=>{
+    if(!tuple(c,4)||!Number.isInteger(c[0])||!METRICS[c[0]]||!Number.isInteger(c[1])||!Number.isInteger(c[2])||!OPS[c[2]])invalid();
+    return {metric:METRICS[c[0]],op:OPS[c[2]],value:c[3],...(c[1]===0?{}:{window:c[1]})};
+   })};
+  })};
+ });
+ return {kind:'forge',squad:loadout.validate({name:'Ghost',sleeves})};
+}
+// Deterministic bounded LZ: literal blocks of 1–128 bytes, or byte-window backreferences of 3–130.
+function compress(s){
+ const out=[],lit=[];
+ const flush=()=>{if(lit.length){out.push(lit.length-1,...lit);lit.length=0;}};
+ for(let i=0;i<s.length;){
+  let best=0,dist=0;
+  for(let d=1;d<=255&&d<=i;d++){
+   let n=0;
+   while(n<130&&i+n<s.length&&s[i+n]===s[i+n-d])n++;
+   if(n>best){best=n;dist=d;}
+  }
+  if(best>=3){flush();out.push(128+best-3,dist);i+=best;}
+  else{lit.push(s.charCodeAt(i++));if(lit.length===128)flush();}
+ }
+ flush();return out;
+}
+function decompress(bytes){
+ let out='';
+ for(let i=0;i<bytes.length;){
+  const t=bytes[i++];
+  if(t<128){
+   const size=t+1;if(i+size>bytes.length||out.length+size>PAYLOAD)invalid();
+   for(let j=0;j<size;j++){const c=bytes[i++];if(c>127)invalid();out+=String.fromCharCode(c);}
+  }else{
+   const size=(t&127)+3,d=bytes[i++];
+   if(!d||d>out.length||out.length+size>PAYLOAD)invalid();
+   for(let j=0;j<size;j++)out+=out[out.length-d];
+  }
+ }
+ return out;
+}
+function checksum(s){let h=2166136261;for(let i=0;i<s.length;i++)h=Math.imul(h^s.charCodeAt(i),16777619)>>>0;return h;}
+function b64(bytes){
+ let out='';
+ for(let i=0;i<bytes.length;i+=3){
+  const a=bytes[i],b=bytes[i+1],c=bytes[i+2];
+  out+=ALPH[a>>2]+ALPH[((a&3)<<4)|((b??0)>>4)]+(b===undefined?'':ALPH[((b&15)<<2)|((c??0)>>6)])+(c===undefined?'':ALPH[c&63]);
+ }
+ return out;
+}
+function un64(t){
+ if(typeof t!=='string'||t.length<8||t.length>LIMIT||t.length%4===1||/[^A-Za-z0-9_-]/.test(t))invalid();
+ const bytes=[];let acc=0,bits=0;
+ for(const ch of t){acc=(acc<<6)|ALPH.indexOf(ch);bits+=6;if(bits>=8){bits-=8;bytes.push((acc>>>bits)&255);}}
+ if(bits&&(acc&((1<<bits)-1)))invalid();
+ return bytes;
+}
+function encode(plan){
+ const s=JSON.stringify(compact(plan));if(s.length>PAYLOAD)invalid();
+ const h=checksum(s),token=b64([VERSION,(h>>>24)&255,(h>>>16)&255,(h>>>8)&255,h&255,...compress(s)]);
+ if(token.length>LIMIT)invalid();return token;
+}
+function decode(token){
+ try{
+  const a=un64(token);if(a[0]!==VERSION)invalid();
+  const expected=((a[1]<<24)|(a[2]<<16)|(a[3]<<8)|a[4])>>>0,s=decompress(a.slice(5));
+  if(checksum(s)!==expected)invalid();
+  const plan=expand(JSON.parse(s));
+  if(JSON.stringify(compact(plan))!==s)invalid();
+  return plan;
+ }catch{return null;}
+}
+function parseSeed(value){
+ if(typeof value==='number')value=String(value);
+ if(typeof value!=='string'||value.length>19)return null;
+ if(/^(?:0|[1-9]\d{0,9})$/.test(value)&&Number(value)<=0xffffffff)return value;
+ const m=/^R[234]:([1-9]\d{3}-\d\d-\d\d)(?::X)?$/.exec(value);
+ if(!m||m[0]!==value)return null;
+ const t=new Date(m[1]+'T00:00:00.000Z');
+ return Number.isFinite(t.getTime())&&t.toISOString().slice(0,10)===m[1]?value:null;
+}
+function nickname(value){
+ if(typeof value!=='string'||value.length>NAME_LIMIT*4)throw Error('Invalid ghost nickname.');
+ // NFC retains common French accents. Restrict the alphabet and ordinary spaces
+ // to avoid cross-script homoglyphs, non-printing characters and fake handles.
+ const normalized=value.normalize('NFC');
+ if(/[^A-Za-z0-9À-ÖØ-öø-ÿŒœ ._-]/.test(normalized))throw Error('Invalid ghost nickname.');
+ const name=normalized.replace(/ +/g,' ').replace(/^ | $/g,'');
+ if(name.length<1||name.length>NAME_LIMIT||!/^[A-Za-z0-9À-ÖØ-öø-ÿŒœ](?:[A-Za-z0-9À-ÖØ-öø-ÿŒœ ._-]*[A-Za-z0-9À-ÖØ-öø-ÿŒœ])?$/.test(name))
+  throw Error('Invalid ghost nickname.');
+ return name;
+}
+function hash(seed,plan,options={}){
+ const key=parseSeed(seed);if(key===null)invalid();
+ return '#seed='+key+'&ghost='+encode(plan)+(options.nickname===undefined?'':'&name='+encodeURIComponent(nickname(options.nickname)));
+}
+function read(fragment){
+ if(typeof fragment!=='string'||fragment.length>LIMIT+40+6*NAME_LIMIT+6)return null;
+ const m=/^#?seed=([^&]+)&ghost=([A-Za-z0-9_-]+)(?:&name=([^&]+))?$/.exec(fragment);
+ if(!m||m[0]!==fragment)return null;
+ const seed=parseSeed(m[1]);if(seed===null)return null;
+ let name;
+ if(m[3]!==undefined){
+  if(m[3].length>6*NAME_LIMIT)return null;
+  try{name=nickname(decodeURIComponent(m[3]));if(m[3]!==encodeURIComponent(name))return null;}
+  catch{return null;}
+ }
+ const plan=decode(m[2]);if(!plan)return null;
+ return name===undefined?{seed,plan}:{seed,plan,nickname:name};
+}
+const api=Object.freeze({encode,decode,hash,read,parseSeed,nickname,NAME_LIMIT,LIMIT,LINE_LIMIT,PRESETS});
+if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.RogueGhost=api;
+})(typeof globalThis==='undefined'?this:globalThis);
+
+;
+(function(root){
+'use strict';
+const ghost=typeof module!=='undefined'&&module.exports?require('./ghost.cjs'):root.RogueGhost;
+const POS='🟩',NEG='🟥',TIE='⬛';
+const SECTIONS=8,TEXT_BUDGET=256; // 280 minus 23 for X's transformed URL and one separator.
+
+function emoji(playerNAV,ghostNAV){
+ if(!Array.isArray(playerNAV)||!Array.isArray(ghostNAV)||playerNAV.length!==ghostNAV.length||playerNAV.length<=SECTIONS)return '';
+ const last=playerNAV.length-1;
+ let tiles='';
+ for(let i=1;i<=SECTIONS;i++){
+  const at=Math.ceil(last*i/SECTIONS),a=playerNAV[at],b=ghostNAV[at];
+  if(!Number.isFinite(a)||!Number.isFinite(b)||a<0||b<0)return '';
+  tiles+=a>b?POS:a<b?NEG:TIE;
+ }
+ return tiles;
+}
+
+function weightedLength(value){
+ let count=0;
+ for(const char of value.normalize('NFC')){
+  const n=char.codePointAt(0);
+  // twitter-text single-weight ranges; other code points cost at most 2.
+  // The format emits only single emoji code points (no compound sequences).
+  count+=n<=4351||(n>=8192&&n<=8205)||(n>=8208&&n<=8223)||(n>=8242&&n<=8247)?1:2;
+ }
+ return count;
+}
+function percent(value,fr,kind){
+ if(!Number.isFinite(value))return 'n/a';
+ const n=kind==='net'?value:-Math.abs(value);
+ const mag=Math.abs(n);
+ const s=mag>=10000
+  ? mag.toExponential(2).replace(/e([+-]?\d+)$/,(_,e)=>'e'+(Number(e)+2))
+  : (mag*100).toFixed(2);
+ const sign=s==='0.00'?'':n<0?'-':kind==='net'?'+':'';
+ return sign+(fr?s.replace('.',','):s)+'%';
+}
+
+function text(options={}){
+ const {lang,tag,rank,total,practice,net,dd,fees,feeDrag,streak,playerNAV,ghostNAV,nickname,verdict}=options;
+ const fr=lang==='fr';
+ const run=typeof tag==='string'&&/^R[234]:/.test(tag)?ghost.parseSeed(tag):null;
+ if(run===null)throw Error('Invalid share run tag.');
+ const ranks=Number.isInteger(rank)&&Number.isInteger(total)&&rank>0&&rank<=total&&total<=99?' #'+rank+'/'+total:'';
+ const first='Alpha Dungeon '+run+ranks+(practice===false?'':fr?' · ENTRAÎNEMENT':' · PRACTICE');
+ const facts=(fr?'Net ':'Net ')+percent(net,fr,'net')+' · DD '+percent(dd,fr,'drawdown')+' · '+(fr?'Frais ':'Fees ')+percent(fees,fr,'fees');
+ const path=emoji(playerNAV,ghostNAV);
+ const parts=path?[first,path,facts]:[first,facts];
+ if(Number.isFinite(feeDrag))parts[parts.length-1]+=' · '+(fr?'Écart ':'Drag ')+percent(-feeDrag,fr,'net');
+ const series=Number.isInteger(streak)&&streak>=0&&streak<=9999?(fr?'Série ':'Streak ')+streak:'';
+ if(series)parts.push(series);
+ const challenger=(()=>{
+  if(!['beat','tie','loss'].includes(verdict))return '';
+  let name='';try{if(nickname!==undefined)name=ghost.nickname(nickname);}catch{}
+  const rival=name?(fr?'le fantôme de '+name:name+'’s ghost'):(fr?'le fantôme rival':'the challenger ghost');
+  if(fr)return verdict==='beat'?'J’ai battu '+rival+'.':verdict==='tie'?'À égalité avec '+rival+'.':rival[0].toUpperCase()+rival.slice(1)+' m’a battu.';
+  return verdict==='beat'?'I beat '+rival+'.':verdict==='tie'?'I tied '+rival+'.':rival[0].toUpperCase()+rival.slice(1)+' beat me.';
+ })();
+ if(challenger&&weightedLength(parts.join('\n')+'\n'+challenger)<=TEXT_BUDGET)parts.push(challenger);
+ const invitation=fr?'Même marché. Mêmes frais. Défie mon fantôme :':'Same tape. Same fees. Race my ghost:';
+ if(weightedLength(parts.join('\n')+'\n'+invitation)<=TEXT_BUDGET)parts.push(invitation);
+ if(weightedLength(parts.join('\n'))>TEXT_BUDGET)throw Error('Share text exceeds X budget.');
+ return parts.join('\n');
+}
+const api=Object.freeze({emoji,text,weightedLength,TEXT_BUDGET,SECTIONS});
+if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.RogueShare=api;
+})(typeof globalThis==='undefined'?globalThis:this);
+
+;
+(function(root){
+'use strict';
+const PRECEDENCE=Object.freeze(['survivor','slayer','overfit','fees']);
+const definitions={
+ survivor:['TAIL RISK SURVIVOR','The validated crash occurred; the position survived and maximum drawdown was strictly below 10%.'],
+ slayer:['RIVAL SLAYER','Strictly beat at least four of the five rivals after rounding the net return to the nearest basis point.'],
+ overfit:['OVERFIT TOURIST','The same setup was profitable at 6 bp and lost money at the actual higher fee. This is fee sensitivity, not proof of overfitting.'],
+ fees:['FEE DONOR','Fees paid were positive and exceeded the positive portion of the gross return.']
+};
+const f=Number.isFinite,bps=x=>Math.round(x*10000)||0;
+const unwrap=x=>x?.result??x;
+function analyze({player,ais,at6,crash,comparison}={}){
+ const run=unwrap(player),low=unwrap(at6),others=Array.isArray(ais)?ais.map(unwrap):[];
+ if(!run||!f(run.net))return {badges:[],primary:null,facts:{beaten:null,feesPaid:null,referenceNet:null}};
+ const paid=f(run.costs)?run.costs:f(run.feesPaid)?run.feesPaid:null;
+ const allFive=others.length===5&&others.every(x=>f(x?.net));
+ const beaten=allFive?others.filter(x=>bps(x.net)<bps(run.net)).length:null;
+ const crashDD=f(crash?.maxDD)?crash.maxDD:run.maxDD;
+ const actualRate=run.feeBps??player?.feeBps;
+ const lowRate=low?.feeBps??at6?.feeBps;
+ const eligible={
+  survivor:crash?.occurred===true&&crash.survived===true&&run.insolvent!==true&&f(crashDD)&&crashDD>=0&&crashDD<.10,
+  slayer:beaten!==null&&beaten>=4,
+  overfit:f(low?.net)&&low.net>0&&run.net<0&&(actualRate===undefined||f(actualRate)&&actualRate>6)&&(lowRate===undefined||lowRate===6),
+  fees:f(run.grossReturn)&&paid!==null&&paid>0&&paid>Math.max(0,run.grossReturn)
+ };
+ const badges=PRECEDENCE.filter(k=>eligible[k]).map(id=>({id,name:definitions[id][0],explain:definitions[id][1]}));
+ const reference=unwrap(comparison);
+ return {badges,primary:badges[0]??null,facts:{beaten,feesPaid:paid,referenceNet:f(reference?.net)?reference.net:null}};
+}
+const api=Object.freeze({analyze,PRECEDENCE});
+if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.RogueBadges=api;
+})(typeof globalThis==='undefined'?this:globalThis);
+
+;
+(function(root){
+'use strict';
+const clip=x=>Math.max(0,Math.min(1,x));
+// Match RogueLadder's displayed-basis-point comparison. Keep integer bps exact.
+const bps=x=>Math.round(x*10000)||0;
+const maxReturn=Number.MAX_SAFE_INTEGER/10000;
+function fraction(value,min,max,label){
+ if(!Number.isFinite(value)||value<min||value>max)throw new RangeError('Invalid '+label);
+}
+function getTier(score){
+ return score>=90?'legend':score>=80?'jane':score>=70?'desk':
+  score>=60?'profitable':score>=40?'survivor':score>=20?'rookie':'larperking';
+}
+function validInput(input){
+ if(!input||typeof input!=='object')throw new TypeError('Expected an arena result');
+ const {net,benchmarkNet,maxDD,costs,trades,rivals}=input;
+ fraction(net,-1,maxReturn,'net return');
+ fraction(benchmarkNet,-1,maxReturn,'benchmark return');
+ fraction(maxDD,0,1,'maximum drawdown');
+ fraction(costs,0,Infinity,'fees paid');
+ if(!Number.isSafeInteger(trades)||trades<0)throw new RangeError('Invalid trade count');
+ if(!Array.isArray(rivals)||rivals.length!==5)throw new RangeError('Expected five rival returns');
+ for(let i=0;i<5;i++)fraction(rivals[i],-1,maxReturn,'rival return');
+ return input;
+}
+function legacy(input){
+ const {net,benchmarkNet,maxDD,costs,trades,rivals}=validInput(input);
+ if(trades===0||net===-1)return {score:0.1,tier:'larperking'};
+ const player=bps(net);
+ const beaten=rivals.reduce((n,rival)=>n+(bps(rival)<player?1:0),0);
+ const points=net>0
+  ? 60+14*clip((net-benchmarkNet)/.15)+12*beaten/5+10*(1-clip(maxDD/.25))+4*(1-clip(costs/.05))
+  : 59.9-34*clip(-net/.5)-16*clip(maxDD/.5)-9.8*clip(costs/.1);
+ const score=Math.round(Math.max(.1,Math.min(100,points))*10)/10;
+ return {score,tier:getTier(score)};
+}
+// Calmar here is run return / max(2%, run drawdown), not annualized.
+// All ratios are clipped to [0,1] before being given their point weight.
+const POLICY=Object.freeze({
+ cash:25,ruin:.1,lossFloor:.2,lossSpan:24.7,lossDrawdown:2,
+ profitable:60,calmarFloor:.02,calmarTarget:2,calmarPoints:14,
+ excessTarget:.15,excessPoints:10,rivalPoints:8,drawdownTarget:.25,drawdownPoints:8,
+ riskCapLimit:.5,maxScore:100
+});
+function grade(input){
+ const {net,benchmarkNet,maxDD,rivals}=validInput(input);
+ const p=POLICY;
+ if(net===-1)return {score:p.ruin,tier:'larperking'};
+ if(net===0)return {score:p.cash,tier:'benchwarmer'};
+ if(net<0){
+  const retained=1+net;
+  const score=Math.round((p.lossFloor+p.lossSpan*retained*retained/(1+p.lossDrawdown*maxDD))*10)/10;
+  return {score,tier:getTier(score)};
+ }
+ const player=bps(net);
+ const beaten=rivals.reduce((n,rival)=>n+(bps(rival)<player?1:0),0);
+ const calmar=net/Math.max(p.calmarFloor,maxDD);
+ const points=p.profitable+p.calmarPoints*clip(calmar/p.calmarTarget)
+   +p.excessPoints*clip((net-benchmarkNet)/p.excessTarget)
+   +p.rivalPoints*beaten/rivals.length+p.drawdownPoints*(1-clip(maxDD/p.drawdownTarget));
+ // E.g. a 30% drawdown caps a winner at 76, even if it beat every rival.
+ const cap=p.maxScore-(p.maxScore-p.profitable)*clip(maxDD/p.riskCapLimit);
+ const score=Math.round(Math.min(points,cap)*10)/10;
+ return {score,tier:getTier(score)};
+}
+const api=Object.freeze({grade,legacy,POLICY});
+if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.RogueGrade=api;
+})(typeof globalThis==='undefined'?this:globalThis);
+
+;
+(function(root){
+'use strict';
+const nice=[1,2,2.5,5,10];
+const finite=Number.isFinite;
+const bounded=(x,min,max)=>Math.min(max,Math.max(min,x));
+const clean=x=>x===0?0:+x.toPrecision(14);
+
+// Decimal returns, not NAV. The game cannot lose more than its starting capital.
+// Domain can extend beyond outermost labeled ticks if it hits a physical bound.
+function scale(minReturn,maxReturn){
+ const a=finite(minReturn)?Math.max(-1,minReturn):0;
+ const b=finite(maxReturn)?Math.max(-1,maxReturn):0;
+ const lo=Math.min(0,a,b),hi=Math.max(0,a,b);
+ const pad=Math.max((hi-lo)*.075,.001);
+ const low=Math.max(-1,lo-pad), high=Math.min(Number.MAX_VALUE,hi+pad);
+ const width=high-low;
+ const order=Math.floor(Math.log10(width/4.5));
+ let best=null,loss=Infinity;
+ for(let shift=-1;shift<=1;shift++){
+  const unit=10**(order+shift);
+  for(const n of nice){
+   const step=clean(unit*n);
+   if(!finite(step)||step<=0)continue;
+   const m=low/step,k=high/step;
+   // Ratios infinitesimally beyond an integral boundary do not warrant a new tick.
+   const before=Math.floor(m+1e-12),after=Math.ceil(k-1e-12);
+   if(after-before>14)continue;
+   const min=Math.max(-1,Math.min(low,clean(before*step)));
+   const max=Math.min(Number.MAX_VALUE,Math.max(high,clean(after*step)));
+   const ticks=[];
+   for(let i=before;i<=after;i++){
+    const tick=clean(i*step);
+    if(finite(tick)&&tick>=min&&tick<=max)ticks.push(tick);
+   }
+   const extra=(low-min)/width+(max-high)/width;
+   const score=Math.abs(ticks.length-5)+(ticks.length<4||ticks.length>6?4:0)+extra;
+   if(score<loss){loss=score;best={min,max,step,ticks};}
+  }
+ }
+ return best;
+}
+
+// Sample only the visible prefix. Keep each bucket's extrema in chronological
+// order so individual crash/spike ticks survive even at expedition length.
+function path(navArray,upto,total,y,x,maxPoints=260){
+ if(!navArray||!Number.isInteger(navArray.length)||navArray.length<1||typeof y!=='function'||typeof x!=='function')return '';
+ if(!finite(upto)||upto<0||!finite(total)||total<0)return '';
+ const end=Math.min(Math.floor(upto),Math.floor(total),navArray.length-1);
+ const budget=finite(maxPoints)?bounded(Math.floor(maxPoints),4,10000):260;
+ function fmt(n){return Math.abs(n)<.005?'0':n.toFixed(2);}
+ let out='',move=true;
+ function add(i,value=navArray[i]){
+  if(!finite(value)){move=true;return;}
+  const px=x(i),py=y(value);
+  if(!finite(px)||!finite(py)){move=true;return;}
+  out+=(move?'M':'L')+fmt(px)+' '+fmt(py);move=false;
+ }
+ if(end+1<=budget){
+  for(let i=0;i<=end;i++)add(i);
+  return out;
+ }
+ add(0);
+ const count=Math.floor((budget-2)/2),interior=end-1;
+ for(let j=0;j<count;j++){
+  const from=1+Math.floor(j*interior/count),to=1+Math.floor((j+1)*interior/count);
+  let min=Infinity,max=-Infinity,imin=-1,imax=-1;
+  for(let i=from;i<to;i++){
+   const value=navArray[i];
+   if(!finite(value))continue;
+   if(value<min){min=value;imin=i;}
+   if(value>max){max=value;imax=i;}
+  }
+  if(imin<0){move=true;continue;}
+  if(imin<=imax){add(imin,min);if(imax!==imin)add(imax,max);}
+  else{add(imax,max);add(imin,min);}
+ }
+ add(end);
+ return out;
+}
+const api=Object.freeze({scale,path});
+if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.RogueScale=api;
+})(typeof globalThis==='undefined'?globalThis:this);
+
+;
+(function(root){
+'use strict';
+const key='alphaDungeon.sfx.v1';
+let on=false,ctx=null,master=null,noise=null,voices=0,resuming=false;
+try{on=root.localStorage?.getItem(key)==='on';}catch{}
+const last=Object.create(null), intervals=Object.freeze({hover:.075,click:.07,fee:.12,hit:.18,liquidation:.8,overtake:.33,clear:.4,win:.9});
+let lastAny=-Infinity;
+function enabled(){return on;}
+function setEnabled(value){
+ on=value===true;
+ try{root.localStorage?.setItem(key,on?'on':'off');}catch{}
+ if(master&&ctx){master.gain.cancelScheduledValues(ctx.currentTime);master.gain.setTargetAtTime(on ? .23 : 0,ctx.currentTime,.009);}
+ return on;
+}
+// Invoke this synchronously in a click/tap handler; do not unlock on hover.
+function unlock(cue){
+ if(!on)return false;
+ try{
+  const Audio=root.AudioContext||root.webkitAudioContext;if(!Audio)return false;
+  if(!ctx||ctx.state==='closed'){
+   ctx=new Audio();master=ctx.createGain();master.gain.value=.23;master.connect(ctx.destination);
+   noise=ctx.createBuffer(1,Math.floor(ctx.sampleRate*.16),ctx.sampleRate);
+   const data=noise.getChannelData(0);for(let i=0;i<data.length;i++)data[i]=Math.random()*2-1;
+   voices=0;lastAny=-Infinity;for(const name of Object.keys(last))delete last[name];
+  }
+  if(ctx.state==='running'){if(cue)play(cue);}
+  else if(!resuming){
+   resuming=true;
+   // Call resume in the gesture stack; only the sound waits for it.
+   let resume;try{resume=ctx.resume();}catch(e){resuming=false;return false;}
+   Promise.resolve(resume).then(()=>{if(cue)play(cue);}).catch(()=>{}).finally(()=>{resuming=false;});
+  }
+  return true;
+ }catch{return false;}
+}
+function voice(source,time,duration,amplitude,filter){
+ if(voices>=6)return;
+ const gain=ctx.createGain();gain.gain.setValueAtTime(.0001,time);
+ gain.gain.exponentialRampToValueAtTime(amplitude,time+.007);
+ gain.gain.exponentialRampToValueAtTime(.0001,time+duration);
+ if(filter){source.connect(filter);filter.connect(gain);}else source.connect(gain);
+ gain.connect(master);voices++;
+ source.onended=()=>{voices=Math.max(0,voices-1);try{source.disconnect();filter?.disconnect();gain.disconnect();}catch{}};
+ source.start(time);source.stop(time+duration+.01);
+}
+function tone(time,duration,amplitude,from,to,type='sine'){
+ if(voices>=6)return;
+ const source=ctx.createOscillator();source.type=type;
+ source.frequency.setValueAtTime(from,time);source.frequency.exponentialRampToValueAtTime(to,time+duration);
+ voice(source,time,duration,amplitude);
+}
+function grit(time,duration,amplitude,hz){
+ if(voices>=6)return;
+ const source=ctx.createBufferSource(),filter=ctx.createBiquadFilter();source.buffer=noise;
+ filter.type='bandpass';filter.frequency.value=hz;filter.Q.value=1.5;
+ voice(source,time,duration,amplitude,filter);
+}
+function play(kind){
+ if(!on||!ctx||ctx.state!=='running'||!Object.hasOwn(intervals,kind))return false;
+ const now=ctx.currentTime;
+ if(voices>=6||kind!=='liquidation'&&now-lastAny<.040||now-(last[kind]??-Infinity)<intervals[kind])return false;
+ lastAny=now;last[kind]=now;
+ const t=now+.004;
+ try{switch(kind){
+  case 'hover':grit(t,.022,.04,3800);tone(t,.035,.036,770,485);break;
+  case 'click':grit(t,.043,.125,2700);tone(t,.057,.12,245,102,'triangle');break;
+  case 'fee':grit(t,.054,.086,3900);tone(t+.006,.085,.141,1330,820,'triangle');break;
+  case 'liquidation':tone(t,.44,.28,105,34,'sawtooth');tone(t,.51,.24,72,29);grit(t,.17,.13,420);break;
+  case 'hit':tone(t,.164,.25,90,35);grit(t,.083,.15,780);break;
+  case 'overtake':tone(t,.11,.128,620,740);tone(t+.054,.12,.143,940,1020);break;
+  case 'clear':tone(t,.17,.13,392,410);tone(t+.067,.19,.15,587,623,'triangle');break;
+  case 'win':[523.25,659.25,783.99].forEach((f,i)=>tone(t+i*.044,.29-i*.033,.165,f,f*1.03,i===0?'triangle':'sine'));break;
+ }return true;}catch{return false;}
+}
+const api=Object.freeze({enabled,setEnabled,unlock,play});
+if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.RogueSynth=api;
+})(typeof globalThis==='undefined'?this:globalThis);
+
+;
+(function(root){
+'use strict';
+const bps=x=>Math.round(x*10000)||0;
+function rank(net,others){
+ const n=bps(net),r=others.map(bps);
+ return {rank:1+r.filter(v=>v>n).length,total:r.length+1,tied:r.includes(n)};
+}
+function reduceRoom(results){
+ if(!results.length)throw Error('Empty squad');
+ const len=results[0].result.equity.length;
+ const aggregate=(key,fallback=0)=>Array.from({length:len},(_,i)=>results.reduce((a,{weight,result})=>a+weight*(result[key]?.[i]??fallback),0));
+ return {equity:aggregate('equity'),gross:aggregate('gross'),feesByBar:aggregate('feesByBar'),trades:results.reduce((a,x)=>a+(x.weight>0?x.result.trades:0),0)};
+}
+function link(rooms){
+ const out={equity:[1],gross:[1],feesByBar:[0],endpoints:[],roomStats:[],trades:0,costs:0,maxDD:0,net:0};
+ let peak=1;
+ for(const room of rooms){
+  const netStart=out.equity.at(-1),grossStart=out.gross.at(-1);
+  let roomPeak=1,roomDD=0;
+  for(let i=1;i<room.equity.length;i++){
+   roomPeak=Math.max(roomPeak,room.equity[i]);roomDD=Math.max(roomDD,1-room.equity[i]/roomPeak);
+   const v=netStart*room.equity[i];
+   out.equity.push(v);out.gross.push(grossStart*room.gross[i]);
+   const paid=netStart*room.feesByBar[i];out.feesByBar.push(paid);out.costs+=paid;
+   peak=Math.max(peak,v);out.maxDD=Math.max(out.maxDD,Math.min(1,1-v/peak));
+  }
+  if(netStart>0)out.trades+=room.trades;
+  out.endpoints.push(out.equity.length-1);out.roomStats.push({maxDD:roomDD,survived:netStart>0&&out.equity.at(-1)>0,end:out.equity.length-1});
+ }
+ out.insolvent=out.equity.at(-1)<=0;out.net=out.equity.at(-1)-1;out.grossReturn=out.gross.at(-1)-1;
+ out.feeDrag=out.grossReturn-out.net;
+ return out;
+}
+function replay(E,market,sleeves,opts){
+ return link(market.map(room=>reduceRoom(sleeves.map(({weight,decide})=>({weight,result:E.replay(room,decide,opts)})))));
+}
+// Playback only. Neither reveal pacing nor rival stamps change the simulation.
+function closeRace(tick,total,playerNAV,rivalNAV){
+ return Number.isInteger(tick)&&tick>=0&&tick<total&&total-tick<=25&&
+  Number.isFinite(playerNAV)&&Number.isFinite(rivalNAV)&&Math.abs(playerNAV-rivalNAV)<=.015+1e-12;
+}
+function rivalStamp(netNAV,peakNAV,grossNAV,previous=''){
+ const candidate=netNAV<=0?'LIQUIDATED':1-netNAV/peakNAV>.25?'REKT':grossNAV-netNAV>.10+1e-12?'FEE DONOR':'';
+ const priority={'':0,'FEE DONOR':1,REKT:2,LIQUIDATED:3};
+ return priority[candidate]>(priority[previous]??0)?candidate:previous;
+}
+function badge(player,ai,reference,probe=null){
+ const advantage=player.net-reference.net;
+ if(probe&&advantagesFlip(advantage,probe.net-probe.referenceNet))
+  return {id:'overfit',name:'OVERFIT TOURIST',explain:'A lead of at least 1 pp here became a lag of at least 1 pp on a second synthetic seed. Not a diagnosis.'};
+ if(ai.length&&ai.every(x=>bps(x.net)<bps(player.net)))
+  return {id:'slayer',name:'AI SLAYER',explain:'Your net return is strictly above all five hand-authored presets at the displayed precision.'};
+ if(player.costs>=.01||player.grossReturn>0&&player.net<=0&&player.costs>0)
+  return {id:'fees',name:'FEE DONOR',explain:'Paid at least 1% of starting capital in fees, or finished below zero after a positive gross result.'};
+ if(player.maxDD>.15&&player.net>0)
+  return {id:'survivor',name:'DRAWDOWN SURVIVOR',explain:'Finished positive after a drawdown greater than 15%.'};
+ return advantage>0?{id:'runner',name:'BENCHMARK BREAKER',explain:'Finished ahead of the net buy-and-hold curve.'}:{id:'runner',name:'DUNGEON RUNNER',explain:'Completed the simulated run.'};
+}
+function advantagesFlip(a,b){return a>=.01&&b<=-.01;}
+const api={bps,rank,reduceRoom,link,replay,badge,closeRace,rivalStamp};if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.RogueLadder=api;
+})(typeof globalThis==='undefined'?this:globalThis);
+
+;
+/*
+ * Vendor: QR Code Generator for JavaScript, qrcode-generator@1.4.4
+ * Source: https://www.npmjs.com/package/qrcode-generator/v/1.4.4
+ * Copyright (c) 2009 Kazuhiko Arase
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ *
+ * Adaptation: vendor source wrapped in an isolated offline renderer, retaining
+ * original encoding. Original UMD footer replaced with RogueQR export.
+ */
+(function(root){
+'use strict';
+//---------------------------------------------------------------------
+//
+// QR Code Generator for JavaScript
+//
+// Copyright (c) 2009 Kazuhiko Arase
+//
+// URL: http://www.d-project.com/
+//
+// Licensed under the MIT license:
+//  http://www.opensource.org/licenses/mit-license.php
+//
+// The word 'QR Code' is registered trademark of
+// DENSO WAVE INCORPORATED
+//  http://www.denso-wave.com/qrcode/faqpatent-e.html
+//
+//---------------------------------------------------------------------
+
+var qrcode = function() {
+
+  //---------------------------------------------------------------------
+  // qrcode
+  //---------------------------------------------------------------------
+
+  /**
+   * qrcode
+   * @param typeNumber 1 to 40
+   * @param errorCorrectionLevel 'L','M','Q','H'
+   */
+  var qrcode = function(typeNumber, errorCorrectionLevel) {
+
+    var PAD0 = 0xEC;
+    var PAD1 = 0x11;
+
+    var _typeNumber = typeNumber;
+    var _errorCorrectionLevel = QRErrorCorrectionLevel[errorCorrectionLevel];
+    var _modules = null;
+    var _moduleCount = 0;
+    var _dataCache = null;
+    var _dataList = [];
+
+    var _this = {};
+
+    var makeImpl = function(test, maskPattern) {
+
+      _moduleCount = _typeNumber * 4 + 17;
+      _modules = function(moduleCount) {
+        var modules = new Array(moduleCount);
+        for (var row = 0; row < moduleCount; row += 1) {
+          modules[row] = new Array(moduleCount);
+          for (var col = 0; col < moduleCount; col += 1) {
+            modules[row][col] = null;
+          }
+        }
+        return modules;
+      }(_moduleCount);
+
+      setupPositionProbePattern(0, 0);
+      setupPositionProbePattern(_moduleCount - 7, 0);
+      setupPositionProbePattern(0, _moduleCount - 7);
+      setupPositionAdjustPattern();
+      setupTimingPattern();
+      setupTypeInfo(test, maskPattern);
+
+      if (_typeNumber >= 7) {
+        setupTypeNumber(test);
+      }
+
+      if (_dataCache == null) {
+        _dataCache = createData(_typeNumber, _errorCorrectionLevel, _dataList);
+      }
+
+      mapData(_dataCache, maskPattern);
+    };
+
+    var setupPositionProbePattern = function(row, col) {
+
+      for (var r = -1; r <= 7; r += 1) {
+
+        if (row + r <= -1 || _moduleCount <= row + r) continue;
+
+        for (var c = -1; c <= 7; c += 1) {
+
+          if (col + c <= -1 || _moduleCount <= col + c) continue;
+
+          if ( (0 <= r && r <= 6 && (c == 0 || c == 6) )
+              || (0 <= c && c <= 6 && (r == 0 || r == 6) )
+              || (2 <= r && r <= 4 && 2 <= c && c <= 4) ) {
+            _modules[row + r][col + c] = true;
+          } else {
+            _modules[row + r][col + c] = false;
+          }
+        }
+      }
+    };
+
+    var getBestMaskPattern = function() {
+
+      var minLostPoint = 0;
+      var pattern = 0;
+
+      for (var i = 0; i < 8; i += 1) {
+
+        makeImpl(true, i);
+
+        var lostPoint = QRUtil.getLostPoint(_this);
+
+        if (i == 0 || minLostPoint > lostPoint) {
+          minLostPoint = lostPoint;
+          pattern = i;
+        }
+      }
+
+      return pattern;
+    };
+
+    var setupTimingPattern = function() {
+
+      for (var r = 8; r < _moduleCount - 8; r += 1) {
+        if (_modules[r][6] != null) {
+          continue;
+        }
+        _modules[r][6] = (r % 2 == 0);
+      }
+
+      for (var c = 8; c < _moduleCount - 8; c += 1) {
+        if (_modules[6][c] != null) {
+          continue;
+        }
+        _modules[6][c] = (c % 2 == 0);
+      }
+    };
+
+    var setupPositionAdjustPattern = function() {
+
+      var pos = QRUtil.getPatternPosition(_typeNumber);
+
+      for (var i = 0; i < pos.length; i += 1) {
+
+        for (var j = 0; j < pos.length; j += 1) {
+
+          var row = pos[i];
+          var col = pos[j];
+
+          if (_modules[row][col] != null) {
+            continue;
+          }
+
+          for (var r = -2; r <= 2; r += 1) {
+
+            for (var c = -2; c <= 2; c += 1) {
+
+              if (r == -2 || r == 2 || c == -2 || c == 2
+                  || (r == 0 && c == 0) ) {
+                _modules[row + r][col + c] = true;
+              } else {
+                _modules[row + r][col + c] = false;
+              }
+            }
+          }
+        }
+      }
+    };
+
+    var setupTypeNumber = function(test) {
+
+      var bits = QRUtil.getBCHTypeNumber(_typeNumber);
+
+      for (var i = 0; i < 18; i += 1) {
+        var mod = (!test && ( (bits >> i) & 1) == 1);
+        _modules[Math.floor(i / 3)][i % 3 + _moduleCount - 8 - 3] = mod;
+      }
+
+      for (var i = 0; i < 18; i += 1) {
+        var mod = (!test && ( (bits >> i) & 1) == 1);
+        _modules[i % 3 + _moduleCount - 8 - 3][Math.floor(i / 3)] = mod;
+      }
+    };
+
+    var setupTypeInfo = function(test, maskPattern) {
+
+      var data = (_errorCorrectionLevel << 3) | maskPattern;
+      var bits = QRUtil.getBCHTypeInfo(data);
+
+      // vertical
+      for (var i = 0; i < 15; i += 1) {
+
+        var mod = (!test && ( (bits >> i) & 1) == 1);
+
+        if (i < 6) {
+          _modules[i][8] = mod;
+        } else if (i < 8) {
+          _modules[i + 1][8] = mod;
+        } else {
+          _modules[_moduleCount - 15 + i][8] = mod;
+        }
+      }
+
+      // horizontal
+      for (var i = 0; i < 15; i += 1) {
+
+        var mod = (!test && ( (bits >> i) & 1) == 1);
+
+        if (i < 8) {
+          _modules[8][_moduleCount - i - 1] = mod;
+        } else if (i < 9) {
+          _modules[8][15 - i - 1 + 1] = mod;
+        } else {
+          _modules[8][15 - i - 1] = mod;
+        }
+      }
+
+      // fixed module
+      _modules[_moduleCount - 8][8] = (!test);
+    };
+
+    var mapData = function(data, maskPattern) {
+
+      var inc = -1;
+      var row = _moduleCount - 1;
+      var bitIndex = 7;
+      var byteIndex = 0;
+      var maskFunc = QRUtil.getMaskFunction(maskPattern);
+
+      for (var col = _moduleCount - 1; col > 0; col -= 2) {
+
+        if (col == 6) col -= 1;
+
+        while (true) {
+
+          for (var c = 0; c < 2; c += 1) {
+
+            if (_modules[row][col - c] == null) {
+
+              var dark = false;
+
+              if (byteIndex < data.length) {
+                dark = ( ( (data[byteIndex] >>> bitIndex) & 1) == 1);
+              }
+
+              var mask = maskFunc(row, col - c);
+
+              if (mask) {
+                dark = !dark;
+              }
+
+              _modules[row][col - c] = dark;
+              bitIndex -= 1;
+
+              if (bitIndex == -1) {
+                byteIndex += 1;
+                bitIndex = 7;
+              }
+            }
+          }
+
+          row += inc;
+
+          if (row < 0 || _moduleCount <= row) {
+            row -= inc;
+            inc = -inc;
+            break;
+          }
+        }
+      }
+    };
+
+    var createBytes = function(buffer, rsBlocks) {
+
+      var offset = 0;
+
+      var maxDcCount = 0;
+      var maxEcCount = 0;
+
+      var dcdata = new Array(rsBlocks.length);
+      var ecdata = new Array(rsBlocks.length);
+
+      for (var r = 0; r < rsBlocks.length; r += 1) {
+
+        var dcCount = rsBlocks[r].dataCount;
+        var ecCount = rsBlocks[r].totalCount - dcCount;
+
+        maxDcCount = Math.max(maxDcCount, dcCount);
+        maxEcCount = Math.max(maxEcCount, ecCount);
+
+        dcdata[r] = new Array(dcCount);
+
+        for (var i = 0; i < dcdata[r].length; i += 1) {
+          dcdata[r][i] = 0xff & buffer.getBuffer()[i + offset];
+        }
+        offset += dcCount;
+
+        var rsPoly = QRUtil.getErrorCorrectPolynomial(ecCount);
+        var rawPoly = qrPolynomial(dcdata[r], rsPoly.getLength() - 1);
+
+        var modPoly = rawPoly.mod(rsPoly);
+        ecdata[r] = new Array(rsPoly.getLength() - 1);
+        for (var i = 0; i < ecdata[r].length; i += 1) {
+          var modIndex = i + modPoly.getLength() - ecdata[r].length;
+          ecdata[r][i] = (modIndex >= 0)? modPoly.getAt(modIndex) : 0;
+        }
+      }
+
+      var totalCodeCount = 0;
+      for (var i = 0; i < rsBlocks.length; i += 1) {
+        totalCodeCount += rsBlocks[i].totalCount;
+      }
+
+      var data = new Array(totalCodeCount);
+      var index = 0;
+
+      for (var i = 0; i < maxDcCount; i += 1) {
+        for (var r = 0; r < rsBlocks.length; r += 1) {
+          if (i < dcdata[r].length) {
+            data[index] = dcdata[r][i];
+            index += 1;
+          }
+        }
+      }
+
+      for (var i = 0; i < maxEcCount; i += 1) {
+        for (var r = 0; r < rsBlocks.length; r += 1) {
+          if (i < ecdata[r].length) {
+            data[index] = ecdata[r][i];
+            index += 1;
+          }
+        }
+      }
+
+      return data;
+    };
+
+    var createData = function(typeNumber, errorCorrectionLevel, dataList) {
+
+      var rsBlocks = QRRSBlock.getRSBlocks(typeNumber, errorCorrectionLevel);
+
+      var buffer = qrBitBuffer();
+
+      for (var i = 0; i < dataList.length; i += 1) {
+        var data = dataList[i];
+        buffer.put(data.getMode(), 4);
+        buffer.put(data.getLength(), QRUtil.getLengthInBits(data.getMode(), typeNumber) );
+        data.write(buffer);
+      }
+
+      // calc num max data.
+      var totalDataCount = 0;
+      for (var i = 0; i < rsBlocks.length; i += 1) {
+        totalDataCount += rsBlocks[i].dataCount;
+      }
+
+      if (buffer.getLengthInBits() > totalDataCount * 8) {
+        throw 'code length overflow. ('
+          + buffer.getLengthInBits()
+          + '>'
+          + totalDataCount * 8
+          + ')';
+      }
+
+      // end code
+      if (buffer.getLengthInBits() + 4 <= totalDataCount * 8) {
+        buffer.put(0, 4);
+      }
+
+      // padding
+      while (buffer.getLengthInBits() % 8 != 0) {
+        buffer.putBit(false);
+      }
+
+      // padding
+      while (true) {
+
+        if (buffer.getLengthInBits() >= totalDataCount * 8) {
+          break;
+        }
+        buffer.put(PAD0, 8);
+
+        if (buffer.getLengthInBits() >= totalDataCount * 8) {
+          break;
+        }
+        buffer.put(PAD1, 8);
+      }
+
+      return createBytes(buffer, rsBlocks);
+    };
+
+    _this.addData = function(data, mode) {
+
+      mode = mode || 'Byte';
+
+      var newData = null;
+
+      switch(mode) {
+      case 'Numeric' :
+        newData = qrNumber(data);
+        break;
+      case 'Alphanumeric' :
+        newData = qrAlphaNum(data);
+        break;
+      case 'Byte' :
+        newData = qr8BitByte(data);
+        break;
+      case 'Kanji' :
+        newData = qrKanji(data);
+        break;
+      default :
+        throw 'mode:' + mode;
+      }
+
+      _dataList.push(newData);
+      _dataCache = null;
+    };
+
+    _this.isDark = function(row, col) {
+      if (row < 0 || _moduleCount <= row || col < 0 || _moduleCount <= col) {
+        throw row + ',' + col;
+      }
+      return _modules[row][col];
+    };
+
+    _this.getModuleCount = function() {
+      return _moduleCount;
+    };
+
+    _this.make = function() {
+      if (_typeNumber < 1) {
+        var typeNumber = 1;
+
+        for (; typeNumber < 40; typeNumber++) {
+          var rsBlocks = QRRSBlock.getRSBlocks(typeNumber, _errorCorrectionLevel);
+          var buffer = qrBitBuffer();
+
+          for (var i = 0; i < _dataList.length; i++) {
+            var data = _dataList[i];
+            buffer.put(data.getMode(), 4);
+            buffer.put(data.getLength(), QRUtil.getLengthInBits(data.getMode(), typeNumber) );
+            data.write(buffer);
+          }
+
+          var totalDataCount = 0;
+          for (var i = 0; i < rsBlocks.length; i++) {
+            totalDataCount += rsBlocks[i].dataCount;
+          }
+
+          if (buffer.getLengthInBits() <= totalDataCount * 8) {
+            break;
+          }
+        }
+
+        _typeNumber = typeNumber;
+      }
+
+      makeImpl(false, getBestMaskPattern() );
+    };
+
+    _this.createTableTag = function(cellSize, margin) {
+
+      cellSize = cellSize || 2;
+      margin = (typeof margin == 'undefined')? cellSize * 4 : margin;
+
+      var qrHtml = '';
+
+      qrHtml += '<table style="';
+      qrHtml += ' border-width: 0px; border-style: none;';
+      qrHtml += ' border-collapse: collapse;';
+      qrHtml += ' padding: 0px; margin: ' + margin + 'px;';
+      qrHtml += '">';
+      qrHtml += '<tbody>';
+
+      for (var r = 0; r < _this.getModuleCount(); r += 1) {
+
+        qrHtml += '<tr>';
+
+        for (var c = 0; c < _this.getModuleCount(); c += 1) {
+          qrHtml += '<td style="';
+          qrHtml += ' border-width: 0px; border-style: none;';
+          qrHtml += ' border-collapse: collapse;';
+          qrHtml += ' padding: 0px; margin: 0px;';
+          qrHtml += ' width: ' + cellSize + 'px;';
+          qrHtml += ' height: ' + cellSize + 'px;';
+          qrHtml += ' background-color: ';
+          qrHtml += _this.isDark(r, c)? '#000000' : '#ffffff';
+          qrHtml += ';';
+          qrHtml += '"/>';
+        }
+
+        qrHtml += '</tr>';
+      }
+
+      qrHtml += '</tbody>';
+      qrHtml += '</table>';
+
+      return qrHtml;
+    };
+
+    _this.createSvgTag = function(cellSize, margin, alt, title) {
+
+      var opts = {};
+      if (typeof arguments[0] == 'object') {
+        // Called by options.
+        opts = arguments[0];
+        // overwrite cellSize and margin.
+        cellSize = opts.cellSize;
+        margin = opts.margin;
+        alt = opts.alt;
+        title = opts.title;
+      }
+
+      cellSize = cellSize || 2;
+      margin = (typeof margin == 'undefined')? cellSize * 4 : margin;
+
+      // Compose alt property surrogate
+      alt = (typeof alt === 'string') ? {text: alt} : alt || {};
+      alt.text = alt.text || null;
+      alt.id = (alt.text) ? alt.id || 'qrcode-description' : null;
+
+      // Compose title property surrogate
+      title = (typeof title === 'string') ? {text: title} : title || {};
+      title.text = title.text || null;
+      title.id = (title.text) ? title.id || 'qrcode-title' : null;
+
+      var size = _this.getModuleCount() * cellSize + margin * 2;
+      var c, mc, r, mr, qrSvg='', rect;
+
+      rect = 'l' + cellSize + ',0 0,' + cellSize +
+        ' -' + cellSize + ',0 0,-' + cellSize + 'z ';
+
+      qrSvg += '<svg version="1.1" xmlns="http://www.w3.org/2000/svg"';
+      qrSvg += !opts.scalable ? ' width="' + size + 'px" height="' + size + 'px"' : '';
+      qrSvg += ' viewBox="0 0 ' + size + ' ' + size + '" ';
+      qrSvg += ' preserveAspectRatio="xMinYMin meet"';
+      qrSvg += (title.text || alt.text) ? ' role="img" aria-labelledby="' +
+          escapeXml([title.id, alt.id].join(' ').trim() ) + '"' : '';
+      qrSvg += '>';
+      qrSvg += (title.text) ? '<title id="' + escapeXml(title.id) + '">' +
+          escapeXml(title.text) + '</title>' : '';
+      qrSvg += (alt.text) ? '<description id="' + escapeXml(alt.id) + '">' +
+          escapeXml(alt.text) + '</description>' : '';
+      qrSvg += '<rect width="100%" height="100%" fill="white" cx="0" cy="0"/>';
+      qrSvg += '<path d="';
+
+      for (r = 0; r < _this.getModuleCount(); r += 1) {
+        mr = r * cellSize + margin;
+        for (c = 0; c < _this.getModuleCount(); c += 1) {
+          if (_this.isDark(r, c) ) {
+            mc = c*cellSize+margin;
+            qrSvg += 'M' + mc + ',' + mr + rect;
+          }
+        }
+      }
+
+      qrSvg += '" stroke="transparent" fill="black"/>';
+      qrSvg += '</svg>';
+
+      return qrSvg;
+    };
+
+    _this.createDataURL = function(cellSize, margin) {
+
+      cellSize = cellSize || 2;
+      margin = (typeof margin == 'undefined')? cellSize * 4 : margin;
+
+      var size = _this.getModuleCount() * cellSize + margin * 2;
+      var min = margin;
+      var max = size - margin;
+
+      return createDataURL(size, size, function(x, y) {
+        if (min <= x && x < max && min <= y && y < max) {
+          var c = Math.floor( (x - min) / cellSize);
+          var r = Math.floor( (y - min) / cellSize);
+          return _this.isDark(r, c)? 0 : 1;
+        } else {
+          return 1;
+        }
+      } );
+    };
+
+    _this.createImgTag = function(cellSize, margin, alt) {
+
+      cellSize = cellSize || 2;
+      margin = (typeof margin == 'undefined')? cellSize * 4 : margin;
+
+      var size = _this.getModuleCount() * cellSize + margin * 2;
+
+      var img = '';
+      img += '<img';
+      img += '\u0020src="';
+      img += _this.createDataURL(cellSize, margin);
+      img += '"';
+      img += '\u0020width="';
+      img += size;
+      img += '"';
+      img += '\u0020height="';
+      img += size;
+      img += '"';
+      if (alt) {
+        img += '\u0020alt="';
+        img += escapeXml(alt);
+        img += '"';
+      }
+      img += '/>';
+
+      return img;
+    };
+
+    var escapeXml = function(s) {
+      var escaped = '';
+      for (var i = 0; i < s.length; i += 1) {
+        var c = s.charAt(i);
+        switch(c) {
+        case '<': escaped += '&lt;'; break;
+        case '>': escaped += '&gt;'; break;
+        case '&': escaped += '&amp;'; break;
+        case '"': escaped += '&quot;'; break;
+        default : escaped += c; break;
+        }
+      }
+      return escaped;
+    };
+
+    var _createHalfASCII = function(margin) {
+      var cellSize = 1;
+      margin = (typeof margin == 'undefined')? cellSize * 2 : margin;
+
+      var size = _this.getModuleCount() * cellSize + margin * 2;
+      var min = margin;
+      var max = size - margin;
+
+      var y, x, r1, r2, p;
+
+      var blocks = {
+        '██': '█',
+        '█ ': '▀',
+        ' █': '▄',
+        '  ': ' '
+      };
+
+      var blocksLastLineNoMargin = {
+        '██': '▀',
+        '█ ': '▀',
+        ' █': ' ',
+        '  ': ' '
+      };
+
+      var ascii = '';
+      for (y = 0; y < size; y += 2) {
+        r1 = Math.floor((y - min) / cellSize);
+        r2 = Math.floor((y + 1 - min) / cellSize);
+        for (x = 0; x < size; x += 1) {
+          p = '█';
+
+          if (min <= x && x < max && min <= y && y < max && _this.isDark(r1, Math.floor((x - min) / cellSize))) {
+            p = ' ';
+          }
+
+          if (min <= x && x < max && min <= y+1 && y+1 < max && _this.isDark(r2, Math.floor((x - min) / cellSize))) {
+            p += ' ';
+          }
+          else {
+            p += '█';
+          }
+
+          // Output 2 characters per pixel, to create full square. 1 character per pixels gives only half width of square.
+          ascii += (margin < 1 && y+1 >= max) ? blocksLastLineNoMargin[p] : blocks[p];
+        }
+
+        ascii += '\n';
+      }
+
+      if (size % 2 && margin > 0) {
+        return ascii.substring(0, ascii.length - size - 1) + Array(size+1).join('▀');
+      }
+
+      return ascii.substring(0, ascii.length-1);
+    };
+
+    _this.createASCII = function(cellSize, margin) {
+      cellSize = cellSize || 1;
+
+      if (cellSize < 2) {
+        return _createHalfASCII(margin);
+      }
+
+      cellSize -= 1;
+      margin = (typeof margin == 'undefined')? cellSize * 2 : margin;
+
+      var size = _this.getModuleCount() * cellSize + margin * 2;
+      var min = margin;
+      var max = size - margin;
+
+      var y, x, r, p;
+
+      var white = Array(cellSize+1).join('██');
+      var black = Array(cellSize+1).join('  ');
+
+      var ascii = '';
+      var line = '';
+      for (y = 0; y < size; y += 1) {
+        r = Math.floor( (y - min) / cellSize);
+        line = '';
+        for (x = 0; x < size; x += 1) {
+          p = 1;
+
+          if (min <= x && x < max && min <= y && y < max && _this.isDark(r, Math.floor((x - min) / cellSize))) {
+            p = 0;
+          }
+
+          // Output 2 characters per pixel, to create full square. 1 character per pixels gives only half width of square.
+          line += p ? white : black;
+        }
+
+        for (r = 0; r < cellSize; r += 1) {
+          ascii += line + '\n';
+        }
+      }
+
+      return ascii.substring(0, ascii.length-1);
+    };
+
+    _this.renderTo2dContext = function(context, cellSize) {
+      cellSize = cellSize || 2;
+      var length = _this.getModuleCount();
+      for (var row = 0; row < length; row++) {
+        for (var col = 0; col < length; col++) {
+          context.fillStyle = _this.isDark(row, col) ? 'black' : 'white';
+          context.fillRect(row * cellSize, col * cellSize, cellSize, cellSize);
+        }
+      }
+    }
+
+    return _this;
+  };
+
+  //---------------------------------------------------------------------
+  // qrcode.stringToBytes
+  //---------------------------------------------------------------------
+
+  qrcode.stringToBytesFuncs = {
+    'default' : function(s) {
+      var bytes = [];
+      for (var i = 0; i < s.length; i += 1) {
+        var c = s.charCodeAt(i);
+        bytes.push(c & 0xff);
+      }
+      return bytes;
+    }
+  };
+
+  qrcode.stringToBytes = qrcode.stringToBytesFuncs['default'];
+
+  //---------------------------------------------------------------------
+  // qrcode.createStringToBytes
+  //---------------------------------------------------------------------
+
+  /**
+   * @param unicodeData base64 string of byte array.
+   * [16bit Unicode],[16bit Bytes], ...
+   * @param numChars
+   */
+  qrcode.createStringToBytes = function(unicodeData, numChars) {
+
+    // create conversion map.
+
+    var unicodeMap = function() {
+
+      var bin = base64DecodeInputStream(unicodeData);
+      var read = function() {
+        var b = bin.read();
+        if (b == -1) throw 'eof';
+        return b;
+      };
+
+      var count = 0;
+      var unicodeMap = {};
+      while (true) {
+        var b0 = bin.read();
+        if (b0 == -1) break;
+        var b1 = read();
+        var b2 = read();
+        var b3 = read();
+        var k = String.fromCharCode( (b0 << 8) | b1);
+        var v = (b2 << 8) | b3;
+        unicodeMap[k] = v;
+        count += 1;
+      }
+      if (count != numChars) {
+        throw count + ' != ' + numChars;
+      }
+
+      return unicodeMap;
+    }();
+
+    var unknownChar = '?'.charCodeAt(0);
+
+    return function(s) {
+      var bytes = [];
+      for (var i = 0; i < s.length; i += 1) {
+        var c = s.charCodeAt(i);
+        if (c < 128) {
+          bytes.push(c);
+        } else {
+          var b = unicodeMap[s.charAt(i)];
+          if (typeof b == 'number') {
+            if ( (b & 0xff) == b) {
+              // 1byte
+              bytes.push(b);
+            } else {
+              // 2bytes
+              bytes.push(b >>> 8);
+              bytes.push(b & 0xff);
+            }
+          } else {
+            bytes.push(unknownChar);
+          }
+        }
+      }
+      return bytes;
+    };
+  };
+
+  //---------------------------------------------------------------------
+  // QRMode
+  //---------------------------------------------------------------------
+
+  var QRMode = {
+    MODE_NUMBER :    1 << 0,
+    MODE_ALPHA_NUM : 1 << 1,
+    MODE_8BIT_BYTE : 1 << 2,
+    MODE_KANJI :     1 << 3
+  };
+
+  //---------------------------------------------------------------------
+  // QRErrorCorrectionLevel
+  //---------------------------------------------------------------------
+
+  var QRErrorCorrectionLevel = {
+    L : 1,
+    M : 0,
+    Q : 3,
+    H : 2
+  };
+
+  //---------------------------------------------------------------------
+  // QRMaskPattern
+  //---------------------------------------------------------------------
+
+  var QRMaskPattern = {
+    PATTERN000 : 0,
+    PATTERN001 : 1,
+    PATTERN010 : 2,
+    PATTERN011 : 3,
+    PATTERN100 : 4,
+    PATTERN101 : 5,
+    PATTERN110 : 6,
+    PATTERN111 : 7
+  };
+
+  //---------------------------------------------------------------------
+  // QRUtil
+  //---------------------------------------------------------------------
+
+  var QRUtil = function() {
+
+    var PATTERN_POSITION_TABLE = [
+      [],
+      [6, 18],
+      [6, 22],
+      [6, 26],
+      [6, 30],
+      [6, 34],
+      [6, 22, 38],
+      [6, 24, 42],
+      [6, 26, 46],
+      [6, 28, 50],
+      [6, 30, 54],
+      [6, 32, 58],
+      [6, 34, 62],
+      [6, 26, 46, 66],
+      [6, 26, 48, 70],
+      [6, 26, 50, 74],
+      [6, 30, 54, 78],
+      [6, 30, 56, 82],
+      [6, 30, 58, 86],
+      [6, 34, 62, 90],
+      [6, 28, 50, 72, 94],
+      [6, 26, 50, 74, 98],
+      [6, 30, 54, 78, 102],
+      [6, 28, 54, 80, 106],
+      [6, 32, 58, 84, 110],
+      [6, 30, 58, 86, 114],
+      [6, 34, 62, 90, 118],
+      [6, 26, 50, 74, 98, 122],
+      [6, 30, 54, 78, 102, 126],
+      [6, 26, 52, 78, 104, 130],
+      [6, 30, 56, 82, 108, 134],
+      [6, 34, 60, 86, 112, 138],
+      [6, 30, 58, 86, 114, 142],
+      [6, 34, 62, 90, 118, 146],
+      [6, 30, 54, 78, 102, 126, 150],
+      [6, 24, 50, 76, 102, 128, 154],
+      [6, 28, 54, 80, 106, 132, 158],
+      [6, 32, 58, 84, 110, 136, 162],
+      [6, 26, 54, 82, 110, 138, 166],
+      [6, 30, 58, 86, 114, 142, 170]
+    ];
+    var G15 = (1 << 10) | (1 << 8) | (1 << 5) | (1 << 4) | (1 << 2) | (1 << 1) | (1 << 0);
+    var G18 = (1 << 12) | (1 << 11) | (1 << 10) | (1 << 9) | (1 << 8) | (1 << 5) | (1 << 2) | (1 << 0);
+    var G15_MASK = (1 << 14) | (1 << 12) | (1 << 10) | (1 << 4) | (1 << 1);
+
+    var _this = {};
+
+    var getBCHDigit = function(data) {
+      var digit = 0;
+      while (data != 0) {
+        digit += 1;
+        data >>>= 1;
+      }
+      return digit;
+    };
+
+    _this.getBCHTypeInfo = function(data) {
+      var d = data << 10;
+      while (getBCHDigit(d) - getBCHDigit(G15) >= 0) {
+        d ^= (G15 << (getBCHDigit(d) - getBCHDigit(G15) ) );
+      }
+      return ( (data << 10) | d) ^ G15_MASK;
+    };
+
+    _this.getBCHTypeNumber = function(data) {
+      var d = data << 12;
+      while (getBCHDigit(d) - getBCHDigit(G18) >= 0) {
+        d ^= (G18 << (getBCHDigit(d) - getBCHDigit(G18) ) );
+      }
+      return (data << 12) | d;
+    };
+
+    _this.getPatternPosition = function(typeNumber) {
+      return PATTERN_POSITION_TABLE[typeNumber - 1];
+    };
+
+    _this.getMaskFunction = function(maskPattern) {
+
+      switch (maskPattern) {
+
+      case QRMaskPattern.PATTERN000 :
+        return function(i, j) { return (i + j) % 2 == 0; };
+      case QRMaskPattern.PATTERN001 :
+        return function(i, j) { return i % 2 == 0; };
+      case QRMaskPattern.PATTERN010 :
+        return function(i, j) { return j % 3 == 0; };
+      case QRMaskPattern.PATTERN011 :
+        return function(i, j) { return (i + j) % 3 == 0; };
+      case QRMaskPattern.PATTERN100 :
+        return function(i, j) { return (Math.floor(i / 2) + Math.floor(j / 3) ) % 2 == 0; };
+      case QRMaskPattern.PATTERN101 :
+        return function(i, j) { return (i * j) % 2 + (i * j) % 3 == 0; };
+      case QRMaskPattern.PATTERN110 :
+        return function(i, j) { return ( (i * j) % 2 + (i * j) % 3) % 2 == 0; };
+      case QRMaskPattern.PATTERN111 :
+        return function(i, j) { return ( (i * j) % 3 + (i + j) % 2) % 2 == 0; };
+
+      default :
+        throw 'bad maskPattern:' + maskPattern;
+      }
+    };
+
+    _this.getErrorCorrectPolynomial = function(errorCorrectLength) {
+      var a = qrPolynomial([1], 0);
+      for (var i = 0; i < errorCorrectLength; i += 1) {
+        a = a.multiply(qrPolynomial([1, QRMath.gexp(i)], 0) );
+      }
+      return a;
+    };
+
+    _this.getLengthInBits = function(mode, type) {
+
+      if (1 <= type && type < 10) {
+
+        // 1 - 9
+
+        switch(mode) {
+        case QRMode.MODE_NUMBER    : return 10;
+        case QRMode.MODE_ALPHA_NUM : return 9;
+        case QRMode.MODE_8BIT_BYTE : return 8;
+        case QRMode.MODE_KANJI     : return 8;
+        default :
+          throw 'mode:' + mode;
+        }
+
+      } else if (type < 27) {
+
+        // 10 - 26
+
+        switch(mode) {
+        case QRMode.MODE_NUMBER    : return 12;
+        case QRMode.MODE_ALPHA_NUM : return 11;
+        case QRMode.MODE_8BIT_BYTE : return 16;
+        case QRMode.MODE_KANJI     : return 10;
+        default :
+          throw 'mode:' + mode;
+        }
+
+      } else if (type < 41) {
+
+        // 27 - 40
+
+        switch(mode) {
+        case QRMode.MODE_NUMBER    : return 14;
+        case QRMode.MODE_ALPHA_NUM : return 13;
+        case QRMode.MODE_8BIT_BYTE : return 16;
+        case QRMode.MODE_KANJI     : return 12;
+        default :
+          throw 'mode:' + mode;
+        }
+
+      } else {
+        throw 'type:' + type;
+      }
+    };
+
+    _this.getLostPoint = function(qrcode) {
+
+      var moduleCount = qrcode.getModuleCount();
+
+      var lostPoint = 0;
+
+      // LEVEL1
+
+      for (var row = 0; row < moduleCount; row += 1) {
+        for (var col = 0; col < moduleCount; col += 1) {
+
+          var sameCount = 0;
+          var dark = qrcode.isDark(row, col);
+
+          for (var r = -1; r <= 1; r += 1) {
+
+            if (row + r < 0 || moduleCount <= row + r) {
+              continue;
+            }
+
+            for (var c = -1; c <= 1; c += 1) {
+
+              if (col + c < 0 || moduleCount <= col + c) {
+                continue;
+              }
+
+              if (r == 0 && c == 0) {
+                continue;
+              }
+
+              if (dark == qrcode.isDark(row + r, col + c) ) {
+                sameCount += 1;
+              }
+            }
+          }
+
+          if (sameCount > 5) {
+            lostPoint += (3 + sameCount - 5);
+          }
+        }
+      };
+
+      // LEVEL2
+
+      for (var row = 0; row < moduleCount - 1; row += 1) {
+        for (var col = 0; col < moduleCount - 1; col += 1) {
+          var count = 0;
+          if (qrcode.isDark(row, col) ) count += 1;
+          if (qrcode.isDark(row + 1, col) ) count += 1;
+          if (qrcode.isDark(row, col + 1) ) count += 1;
+          if (qrcode.isDark(row + 1, col + 1) ) count += 1;
+          if (count == 0 || count == 4) {
+            lostPoint += 3;
+          }
+        }
+      }
+
+      // LEVEL3
+
+      for (var row = 0; row < moduleCount; row += 1) {
+        for (var col = 0; col < moduleCount - 6; col += 1) {
+          if (qrcode.isDark(row, col)
+              && !qrcode.isDark(row, col + 1)
+              &&  qrcode.isDark(row, col + 2)
+              &&  qrcode.isDark(row, col + 3)
+              &&  qrcode.isDark(row, col + 4)
+              && !qrcode.isDark(row, col + 5)
+              &&  qrcode.isDark(row, col + 6) ) {
+            lostPoint += 40;
+          }
+        }
+      }
+
+      for (var col = 0; col < moduleCount; col += 1) {
+        for (var row = 0; row < moduleCount - 6; row += 1) {
+          if (qrcode.isDark(row, col)
+              && !qrcode.isDark(row + 1, col)
+              &&  qrcode.isDark(row + 2, col)
+              &&  qrcode.isDark(row + 3, col)
+              &&  qrcode.isDark(row + 4, col)
+              && !qrcode.isDark(row + 5, col)
+              &&  qrcode.isDark(row + 6, col) ) {
+            lostPoint += 40;
+          }
+        }
+      }
+
+      // LEVEL4
+
+      var darkCount = 0;
+
+      for (var col = 0; col < moduleCount; col += 1) {
+        for (var row = 0; row < moduleCount; row += 1) {
+          if (qrcode.isDark(row, col) ) {
+            darkCount += 1;
+          }
+        }
+      }
+
+      var ratio = Math.abs(100 * darkCount / moduleCount / moduleCount - 50) / 5;
+      lostPoint += ratio * 10;
+
+      return lostPoint;
+    };
+
+    return _this;
+  }();
+
+  //---------------------------------------------------------------------
+  // QRMath
+  //---------------------------------------------------------------------
+
+  var QRMath = function() {
+
+    var EXP_TABLE = new Array(256);
+    var LOG_TABLE = new Array(256);
+
+    // initialize tables
+    for (var i = 0; i < 8; i += 1) {
+      EXP_TABLE[i] = 1 << i;
+    }
+    for (var i = 8; i < 256; i += 1) {
+      EXP_TABLE[i] = EXP_TABLE[i - 4]
+        ^ EXP_TABLE[i - 5]
+        ^ EXP_TABLE[i - 6]
+        ^ EXP_TABLE[i - 8];
+    }
+    for (var i = 0; i < 255; i += 1) {
+      LOG_TABLE[EXP_TABLE[i] ] = i;
+    }
+
+    var _this = {};
+
+    _this.glog = function(n) {
+
+      if (n < 1) {
+        throw 'glog(' + n + ')';
+      }
+
+      return LOG_TABLE[n];
+    };
+
+    _this.gexp = function(n) {
+
+      while (n < 0) {
+        n += 255;
+      }
+
+      while (n >= 256) {
+        n -= 255;
+      }
+
+      return EXP_TABLE[n];
+    };
+
+    return _this;
+  }();
+
+  //---------------------------------------------------------------------
+  // qrPolynomial
+  //---------------------------------------------------------------------
+
+  function qrPolynomial(num, shift) {
+
+    if (typeof num.length == 'undefined') {
+      throw num.length + '/' + shift;
+    }
+
+    var _num = function() {
+      var offset = 0;
+      while (offset < num.length && num[offset] == 0) {
+        offset += 1;
+      }
+      var _num = new Array(num.length - offset + shift);
+      for (var i = 0; i < num.length - offset; i += 1) {
+        _num[i] = num[i + offset];
+      }
+      return _num;
+    }();
+
+    var _this = {};
+
+    _this.getAt = function(index) {
+      return _num[index];
+    };
+
+    _this.getLength = function() {
+      return _num.length;
+    };
+
+    _this.multiply = function(e) {
+
+      var num = new Array(_this.getLength() + e.getLength() - 1);
+
+      for (var i = 0; i < _this.getLength(); i += 1) {
+        for (var j = 0; j < e.getLength(); j += 1) {
+          num[i + j] ^= QRMath.gexp(QRMath.glog(_this.getAt(i) ) + QRMath.glog(e.getAt(j) ) );
+        }
+      }
+
+      return qrPolynomial(num, 0);
+    };
+
+    _this.mod = function(e) {
+
+      if (_this.getLength() - e.getLength() < 0) {
+        return _this;
+      }
+
+      var ratio = QRMath.glog(_this.getAt(0) ) - QRMath.glog(e.getAt(0) );
+
+      var num = new Array(_this.getLength() );
+      for (var i = 0; i < _this.getLength(); i += 1) {
+        num[i] = _this.getAt(i);
+      }
+
+      for (var i = 0; i < e.getLength(); i += 1) {
+        num[i] ^= QRMath.gexp(QRMath.glog(e.getAt(i) ) + ratio);
+      }
+
+      // recursive call
+      return qrPolynomial(num, 0).mod(e);
+    };
+
+    return _this;
+  };
+
+  //---------------------------------------------------------------------
+  // QRRSBlock
+  //---------------------------------------------------------------------
+
+  var QRRSBlock = function() {
+
+    var RS_BLOCK_TABLE = [
+
+      // L
+      // M
+      // Q
+      // H
+
+      // 1
+      [1, 26, 19],
+      [1, 26, 16],
+      [1, 26, 13],
+      [1, 26, 9],
+
+      // 2
+      [1, 44, 34],
+      [1, 44, 28],
+      [1, 44, 22],
+      [1, 44, 16],
+
+      // 3
+      [1, 70, 55],
+      [1, 70, 44],
+      [2, 35, 17],
+      [2, 35, 13],
+
+      // 4
+      [1, 100, 80],
+      [2, 50, 32],
+      [2, 50, 24],
+      [4, 25, 9],
+
+      // 5
+      [1, 134, 108],
+      [2, 67, 43],
+      [2, 33, 15, 2, 34, 16],
+      [2, 33, 11, 2, 34, 12],
+
+      // 6
+      [2, 86, 68],
+      [4, 43, 27],
+      [4, 43, 19],
+      [4, 43, 15],
+
+      // 7
+      [2, 98, 78],
+      [4, 49, 31],
+      [2, 32, 14, 4, 33, 15],
+      [4, 39, 13, 1, 40, 14],
+
+      // 8
+      [2, 121, 97],
+      [2, 60, 38, 2, 61, 39],
+      [4, 40, 18, 2, 41, 19],
+      [4, 40, 14, 2, 41, 15],
+
+      // 9
+      [2, 146, 116],
+      [3, 58, 36, 2, 59, 37],
+      [4, 36, 16, 4, 37, 17],
+      [4, 36, 12, 4, 37, 13],
+
+      // 10
+      [2, 86, 68, 2, 87, 69],
+      [4, 69, 43, 1, 70, 44],
+      [6, 43, 19, 2, 44, 20],
+      [6, 43, 15, 2, 44, 16],
+
+      // 11
+      [4, 101, 81],
+      [1, 80, 50, 4, 81, 51],
+      [4, 50, 22, 4, 51, 23],
+      [3, 36, 12, 8, 37, 13],
+
+      // 12
+      [2, 116, 92, 2, 117, 93],
+      [6, 58, 36, 2, 59, 37],
+      [4, 46, 20, 6, 47, 21],
+      [7, 42, 14, 4, 43, 15],
+
+      // 13
+      [4, 133, 107],
+      [8, 59, 37, 1, 60, 38],
+      [8, 44, 20, 4, 45, 21],
+      [12, 33, 11, 4, 34, 12],
+
+      // 14
+      [3, 145, 115, 1, 146, 116],
+      [4, 64, 40, 5, 65, 41],
+      [11, 36, 16, 5, 37, 17],
+      [11, 36, 12, 5, 37, 13],
+
+      // 15
+      [5, 109, 87, 1, 110, 88],
+      [5, 65, 41, 5, 66, 42],
+      [5, 54, 24, 7, 55, 25],
+      [11, 36, 12, 7, 37, 13],
+
+      // 16
+      [5, 122, 98, 1, 123, 99],
+      [7, 73, 45, 3, 74, 46],
+      [15, 43, 19, 2, 44, 20],
+      [3, 45, 15, 13, 46, 16],
+
+      // 17
+      [1, 135, 107, 5, 136, 108],
+      [10, 74, 46, 1, 75, 47],
+      [1, 50, 22, 15, 51, 23],
+      [2, 42, 14, 17, 43, 15],
+
+      // 18
+      [5, 150, 120, 1, 151, 121],
+      [9, 69, 43, 4, 70, 44],
+      [17, 50, 22, 1, 51, 23],
+      [2, 42, 14, 19, 43, 15],
+
+      // 19
+      [3, 141, 113, 4, 142, 114],
+      [3, 70, 44, 11, 71, 45],
+      [17, 47, 21, 4, 48, 22],
+      [9, 39, 13, 16, 40, 14],
+
+      // 20
+      [3, 135, 107, 5, 136, 108],
+      [3, 67, 41, 13, 68, 42],
+      [15, 54, 24, 5, 55, 25],
+      [15, 43, 15, 10, 44, 16],
+
+      // 21
+      [4, 144, 116, 4, 145, 117],
+      [17, 68, 42],
+      [17, 50, 22, 6, 51, 23],
+      [19, 46, 16, 6, 47, 17],
+
+      // 22
+      [2, 139, 111, 7, 140, 112],
+      [17, 74, 46],
+      [7, 54, 24, 16, 55, 25],
+      [34, 37, 13],
+
+      // 23
+      [4, 151, 121, 5, 152, 122],
+      [4, 75, 47, 14, 76, 48],
+      [11, 54, 24, 14, 55, 25],
+      [16, 45, 15, 14, 46, 16],
+
+      // 24
+      [6, 147, 117, 4, 148, 118],
+      [6, 73, 45, 14, 74, 46],
+      [11, 54, 24, 16, 55, 25],
+      [30, 46, 16, 2, 47, 17],
+
+      // 25
+      [8, 132, 106, 4, 133, 107],
+      [8, 75, 47, 13, 76, 48],
+      [7, 54, 24, 22, 55, 25],
+      [22, 45, 15, 13, 46, 16],
+
+      // 26
+      [10, 142, 114, 2, 143, 115],
+      [19, 74, 46, 4, 75, 47],
+      [28, 50, 22, 6, 51, 23],
+      [33, 46, 16, 4, 47, 17],
+
+      // 27
+      [8, 152, 122, 4, 153, 123],
+      [22, 73, 45, 3, 74, 46],
+      [8, 53, 23, 26, 54, 24],
+      [12, 45, 15, 28, 46, 16],
+
+      // 28
+      [3, 147, 117, 10, 148, 118],
+      [3, 73, 45, 23, 74, 46],
+      [4, 54, 24, 31, 55, 25],
+      [11, 45, 15, 31, 46, 16],
+
+      // 29
+      [7, 146, 116, 7, 147, 117],
+      [21, 73, 45, 7, 74, 46],
+      [1, 53, 23, 37, 54, 24],
+      [19, 45, 15, 26, 46, 16],
+
+      // 30
+      [5, 145, 115, 10, 146, 116],
+      [19, 75, 47, 10, 76, 48],
+      [15, 54, 24, 25, 55, 25],
+      [23, 45, 15, 25, 46, 16],
+
+      // 31
+      [13, 145, 115, 3, 146, 116],
+      [2, 74, 46, 29, 75, 47],
+      [42, 54, 24, 1, 55, 25],
+      [23, 45, 15, 28, 46, 16],
+
+      // 32
+      [17, 145, 115],
+      [10, 74, 46, 23, 75, 47],
+      [10, 54, 24, 35, 55, 25],
+      [19, 45, 15, 35, 46, 16],
+
+      // 33
+      [17, 145, 115, 1, 146, 116],
+      [14, 74, 46, 21, 75, 47],
+      [29, 54, 24, 19, 55, 25],
+      [11, 45, 15, 46, 46, 16],
+
+      // 34
+      [13, 145, 115, 6, 146, 116],
+      [14, 74, 46, 23, 75, 47],
+      [44, 54, 24, 7, 55, 25],
+      [59, 46, 16, 1, 47, 17],
+
+      // 35
+      [12, 151, 121, 7, 152, 122],
+      [12, 75, 47, 26, 76, 48],
+      [39, 54, 24, 14, 55, 25],
+      [22, 45, 15, 41, 46, 16],
+
+      // 36
+      [6, 151, 121, 14, 152, 122],
+      [6, 75, 47, 34, 76, 48],
+      [46, 54, 24, 10, 55, 25],
+      [2, 45, 15, 64, 46, 16],
+
+      // 37
+      [17, 152, 122, 4, 153, 123],
+      [29, 74, 46, 14, 75, 47],
+      [49, 54, 24, 10, 55, 25],
+      [24, 45, 15, 46, 46, 16],
+
+      // 38
+      [4, 152, 122, 18, 153, 123],
+      [13, 74, 46, 32, 75, 47],
+      [48, 54, 24, 14, 55, 25],
+      [42, 45, 15, 32, 46, 16],
+
+      // 39
+      [20, 147, 117, 4, 148, 118],
+      [40, 75, 47, 7, 76, 48],
+      [43, 54, 24, 22, 55, 25],
+      [10, 45, 15, 67, 46, 16],
+
+      // 40
+      [19, 148, 118, 6, 149, 119],
+      [18, 75, 47, 31, 76, 48],
+      [34, 54, 24, 34, 55, 25],
+      [20, 45, 15, 61, 46, 16]
+    ];
+
+    var qrRSBlock = function(totalCount, dataCount) {
+      var _this = {};
+      _this.totalCount = totalCount;
+      _this.dataCount = dataCount;
+      return _this;
+    };
+
+    var _this = {};
+
+    var getRsBlockTable = function(typeNumber, errorCorrectionLevel) {
+
+      switch(errorCorrectionLevel) {
+      case QRErrorCorrectionLevel.L :
+        return RS_BLOCK_TABLE[(typeNumber - 1) * 4 + 0];
+      case QRErrorCorrectionLevel.M :
+        return RS_BLOCK_TABLE[(typeNumber - 1) * 4 + 1];
+      case QRErrorCorrectionLevel.Q :
+        return RS_BLOCK_TABLE[(typeNumber - 1) * 4 + 2];
+      case QRErrorCorrectionLevel.H :
+        return RS_BLOCK_TABLE[(typeNumber - 1) * 4 + 3];
+      default :
+        return undefined;
+      }
+    };
+
+    _this.getRSBlocks = function(typeNumber, errorCorrectionLevel) {
+
+      var rsBlock = getRsBlockTable(typeNumber, errorCorrectionLevel);
+
+      if (typeof rsBlock == 'undefined') {
+        throw 'bad rs block @ typeNumber:' + typeNumber +
+            '/errorCorrectionLevel:' + errorCorrectionLevel;
+      }
+
+      var length = rsBlock.length / 3;
+
+      var list = [];
+
+      for (var i = 0; i < length; i += 1) {
+
+        var count = rsBlock[i * 3 + 0];
+        var totalCount = rsBlock[i * 3 + 1];
+        var dataCount = rsBlock[i * 3 + 2];
+
+        for (var j = 0; j < count; j += 1) {
+          list.push(qrRSBlock(totalCount, dataCount) );
+        }
+      }
+
+      return list;
+    };
+
+    return _this;
+  }();
+
+  //---------------------------------------------------------------------
+  // qrBitBuffer
+  //---------------------------------------------------------------------
+
+  var qrBitBuffer = function() {
+
+    var _buffer = [];
+    var _length = 0;
+
+    var _this = {};
+
+    _this.getBuffer = function() {
+      return _buffer;
+    };
+
+    _this.getAt = function(index) {
+      var bufIndex = Math.floor(index / 8);
+      return ( (_buffer[bufIndex] >>> (7 - index % 8) ) & 1) == 1;
+    };
+
+    _this.put = function(num, length) {
+      for (var i = 0; i < length; i += 1) {
+        _this.putBit( ( (num >>> (length - i - 1) ) & 1) == 1);
+      }
+    };
+
+    _this.getLengthInBits = function() {
+      return _length;
+    };
+
+    _this.putBit = function(bit) {
+
+      var bufIndex = Math.floor(_length / 8);
+      if (_buffer.length <= bufIndex) {
+        _buffer.push(0);
+      }
+
+      if (bit) {
+        _buffer[bufIndex] |= (0x80 >>> (_length % 8) );
+      }
+
+      _length += 1;
+    };
+
+    return _this;
+  };
+
+  //---------------------------------------------------------------------
+  // qrNumber
+  //---------------------------------------------------------------------
+
+  var qrNumber = function(data) {
+
+    var _mode = QRMode.MODE_NUMBER;
+    var _data = data;
+
+    var _this = {};
+
+    _this.getMode = function() {
+      return _mode;
+    };
+
+    _this.getLength = function(buffer) {
+      return _data.length;
+    };
+
+    _this.write = function(buffer) {
+
+      var data = _data;
+
+      var i = 0;
+
+      while (i + 2 < data.length) {
+        buffer.put(strToNum(data.substring(i, i + 3) ), 10);
+        i += 3;
+      }
+
+      if (i < data.length) {
+        if (data.length - i == 1) {
+          buffer.put(strToNum(data.substring(i, i + 1) ), 4);
+        } else if (data.length - i == 2) {
+          buffer.put(strToNum(data.substring(i, i + 2) ), 7);
+        }
+      }
+    };
+
+    var strToNum = function(s) {
+      var num = 0;
+      for (var i = 0; i < s.length; i += 1) {
+        num = num * 10 + chatToNum(s.charAt(i) );
+      }
+      return num;
+    };
+
+    var chatToNum = function(c) {
+      if ('0' <= c && c <= '9') {
+        return c.charCodeAt(0) - '0'.charCodeAt(0);
+      }
+      throw 'illegal char :' + c;
+    };
+
+    return _this;
+  };
+
+  //---------------------------------------------------------------------
+  // qrAlphaNum
+  //---------------------------------------------------------------------
+
+  var qrAlphaNum = function(data) {
+
+    var _mode = QRMode.MODE_ALPHA_NUM;
+    var _data = data;
+
+    var _this = {};
+
+    _this.getMode = function() {
+      return _mode;
+    };
+
+    _this.getLength = function(buffer) {
+      return _data.length;
+    };
+
+    _this.write = function(buffer) {
+
+      var s = _data;
+
+      var i = 0;
+
+      while (i + 1 < s.length) {
+        buffer.put(
+          getCode(s.charAt(i) ) * 45 +
+          getCode(s.charAt(i + 1) ), 11);
+        i += 2;
+      }
+
+      if (i < s.length) {
+        buffer.put(getCode(s.charAt(i) ), 6);
+      }
+    };
+
+    var getCode = function(c) {
+
+      if ('0' <= c && c <= '9') {
+        return c.charCodeAt(0) - '0'.charCodeAt(0);
+      } else if ('A' <= c && c <= 'Z') {
+        return c.charCodeAt(0) - 'A'.charCodeAt(0) + 10;
+      } else {
+        switch (c) {
+        case ' ' : return 36;
+        case '$' : return 37;
+        case '%' : return 38;
+        case '*' : return 39;
+        case '+' : return 40;
+        case '-' : return 41;
+        case '.' : return 42;
+        case '/' : return 43;
+        case ':' : return 44;
+        default :
+          throw 'illegal char :' + c;
+        }
+      }
+    };
+
+    return _this;
+  };
+
+  //---------------------------------------------------------------------
+  // qr8BitByte
+  //---------------------------------------------------------------------
+
+  var qr8BitByte = function(data) {
+
+    var _mode = QRMode.MODE_8BIT_BYTE;
+    var _data = data;
+    var _bytes = qrcode.stringToBytes(data);
+
+    var _this = {};
+
+    _this.getMode = function() {
+      return _mode;
+    };
+
+    _this.getLength = function(buffer) {
+      return _bytes.length;
+    };
+
+    _this.write = function(buffer) {
+      for (var i = 0; i < _bytes.length; i += 1) {
+        buffer.put(_bytes[i], 8);
+      }
+    };
+
+    return _this;
+  };
+
+  //---------------------------------------------------------------------
+  // qrKanji
+  //---------------------------------------------------------------------
+
+  var qrKanji = function(data) {
+
+    var _mode = QRMode.MODE_KANJI;
+    var _data = data;
+
+    var stringToBytes = qrcode.stringToBytesFuncs['SJIS'];
+    if (!stringToBytes) {
+      throw 'sjis not supported.';
+    }
+    !function(c, code) {
+      // self test for sjis support.
+      var test = stringToBytes(c);
+      if (test.length != 2 || ( (test[0] << 8) | test[1]) != code) {
+        throw 'sjis not supported.';
+      }
+    }('\u53cb', 0x9746);
+
+    var _bytes = stringToBytes(data);
+
+    var _this = {};
+
+    _this.getMode = function() {
+      return _mode;
+    };
+
+    _this.getLength = function(buffer) {
+      return ~~(_bytes.length / 2);
+    };
+
+    _this.write = function(buffer) {
+
+      var data = _bytes;
+
+      var i = 0;
+
+      while (i + 1 < data.length) {
+
+        var c = ( (0xff & data[i]) << 8) | (0xff & data[i + 1]);
+
+        if (0x8140 <= c && c <= 0x9FFC) {
+          c -= 0x8140;
+        } else if (0xE040 <= c && c <= 0xEBBF) {
+          c -= 0xC140;
+        } else {
+          throw 'illegal char at ' + (i + 1) + '/' + c;
+        }
+
+        c = ( (c >>> 8) & 0xff) * 0xC0 + (c & 0xff);
+
+        buffer.put(c, 13);
+
+        i += 2;
+      }
+
+      if (i < data.length) {
+        throw 'illegal char at ' + (i + 1);
+      }
+    };
+
+    return _this;
+  };
+
+  //=====================================================================
+  // GIF Support etc.
+  //
+
+  //---------------------------------------------------------------------
+  // byteArrayOutputStream
+  //---------------------------------------------------------------------
+
+  var byteArrayOutputStream = function() {
+
+    var _bytes = [];
+
+    var _this = {};
+
+    _this.writeByte = function(b) {
+      _bytes.push(b & 0xff);
+    };
+
+    _this.writeShort = function(i) {
+      _this.writeByte(i);
+      _this.writeByte(i >>> 8);
+    };
+
+    _this.writeBytes = function(b, off, len) {
+      off = off || 0;
+      len = len || b.length;
+      for (var i = 0; i < len; i += 1) {
+        _this.writeByte(b[i + off]);
+      }
+    };
+
+    _this.writeString = function(s) {
+      for (var i = 0; i < s.length; i += 1) {
+        _this.writeByte(s.charCodeAt(i) );
+      }
+    };
+
+    _this.toByteArray = function() {
+      return _bytes;
+    };
+
+    _this.toString = function() {
+      var s = '';
+      s += '[';
+      for (var i = 0; i < _bytes.length; i += 1) {
+        if (i > 0) {
+          s += ',';
+        }
+        s += _bytes[i];
+      }
+      s += ']';
+      return s;
+    };
+
+    return _this;
+  };
+
+  //---------------------------------------------------------------------
+  // base64EncodeOutputStream
+  //---------------------------------------------------------------------
+
+  var base64EncodeOutputStream = function() {
+
+    var _buffer = 0;
+    var _buflen = 0;
+    var _length = 0;
+    var _base64 = '';
+
+    var _this = {};
+
+    var writeEncoded = function(b) {
+      _base64 += String.fromCharCode(encode(b & 0x3f) );
+    };
+
+    var encode = function(n) {
+      if (n < 0) {
+        // error.
+      } else if (n < 26) {
+        return 0x41 + n;
+      } else if (n < 52) {
+        return 0x61 + (n - 26);
+      } else if (n < 62) {
+        return 0x30 + (n - 52);
+      } else if (n == 62) {
+        return 0x2b;
+      } else if (n == 63) {
+        return 0x2f;
+      }
+      throw 'n:' + n;
+    };
+
+    _this.writeByte = function(n) {
+
+      _buffer = (_buffer << 8) | (n & 0xff);
+      _buflen += 8;
+      _length += 1;
+
+      while (_buflen >= 6) {
+        writeEncoded(_buffer >>> (_buflen - 6) );
+        _buflen -= 6;
+      }
+    };
+
+    _this.flush = function() {
+
+      if (_buflen > 0) {
+        writeEncoded(_buffer << (6 - _buflen) );
+        _buffer = 0;
+        _buflen = 0;
+      }
+
+      if (_length % 3 != 0) {
+        // padding
+        var padlen = 3 - _length % 3;
+        for (var i = 0; i < padlen; i += 1) {
+          _base64 += '=';
+        }
+      }
+    };
+
+    _this.toString = function() {
+      return _base64;
+    };
+
+    return _this;
+  };
+
+  //---------------------------------------------------------------------
+  // base64DecodeInputStream
+  //---------------------------------------------------------------------
+
+  var base64DecodeInputStream = function(str) {
+
+    var _str = str;
+    var _pos = 0;
+    var _buffer = 0;
+    var _buflen = 0;
+
+    var _this = {};
+
+    _this.read = function() {
+
+      while (_buflen < 8) {
+
+        if (_pos >= _str.length) {
+          if (_buflen == 0) {
+            return -1;
+          }
+          throw 'unexpected end of file./' + _buflen;
+        }
+
+        var c = _str.charAt(_pos);
+        _pos += 1;
+
+        if (c == '=') {
+          _buflen = 0;
+          return -1;
+        } else if (c.match(/^\s$/) ) {
+          // ignore if whitespace.
+          continue;
+        }
+
+        _buffer = (_buffer << 6) | decode(c.charCodeAt(0) );
+        _buflen += 6;
+      }
+
+      var n = (_buffer >>> (_buflen - 8) ) & 0xff;
+      _buflen -= 8;
+      return n;
+    };
+
+    var decode = function(c) {
+      if (0x41 <= c && c <= 0x5a) {
+        return c - 0x41;
+      } else if (0x61 <= c && c <= 0x7a) {
+        return c - 0x61 + 26;
+      } else if (0x30 <= c && c <= 0x39) {
+        return c - 0x30 + 52;
+      } else if (c == 0x2b) {
+        return 62;
+      } else if (c == 0x2f) {
+        return 63;
+      } else {
+        throw 'c:' + c;
+      }
+    };
+
+    return _this;
+  };
+
+  //---------------------------------------------------------------------
+  // gifImage (B/W)
+  //---------------------------------------------------------------------
+
+  var gifImage = function(width, height) {
+
+    var _width = width;
+    var _height = height;
+    var _data = new Array(width * height);
+
+    var _this = {};
+
+    _this.setPixel = function(x, y, pixel) {
+      _data[y * _width + x] = pixel;
+    };
+
+    _this.write = function(out) {
+
+      //---------------------------------
+      // GIF Signature
+
+      out.writeString('GIF87a');
+
+      //---------------------------------
+      // Screen Descriptor
+
+      out.writeShort(_width);
+      out.writeShort(_height);
+
+      out.writeByte(0x80); // 2bit
+      out.writeByte(0);
+      out.writeByte(0);
+
+      //---------------------------------
+      // Global Color Map
+
+      // black
+      out.writeByte(0x00);
+      out.writeByte(0x00);
+      out.writeByte(0x00);
+
+      // white
+      out.writeByte(0xff);
+      out.writeByte(0xff);
+      out.writeByte(0xff);
+
+      //---------------------------------
+      // Image Descriptor
+
+      out.writeString(',');
+      out.writeShort(0);
+      out.writeShort(0);
+      out.writeShort(_width);
+      out.writeShort(_height);
+      out.writeByte(0);
+
+      //---------------------------------
+      // Local Color Map
+
+      //---------------------------------
+      // Raster Data
+
+      var lzwMinCodeSize = 2;
+      var raster = getLZWRaster(lzwMinCodeSize);
+
+      out.writeByte(lzwMinCodeSize);
+
+      var offset = 0;
+
+      while (raster.length - offset > 255) {
+        out.writeByte(255);
+        out.writeBytes(raster, offset, 255);
+        offset += 255;
+      }
+
+      out.writeByte(raster.length - offset);
+      out.writeBytes(raster, offset, raster.length - offset);
+      out.writeByte(0x00);
+
+      //---------------------------------
+      // GIF Terminator
+      out.writeString(';');
+    };
+
+    var bitOutputStream = function(out) {
+
+      var _out = out;
+      var _bitLength = 0;
+      var _bitBuffer = 0;
+
+      var _this = {};
+
+      _this.write = function(data, length) {
+
+        if ( (data >>> length) != 0) {
+          throw 'length over';
+        }
+
+        while (_bitLength + length >= 8) {
+          _out.writeByte(0xff & ( (data << _bitLength) | _bitBuffer) );
+          length -= (8 - _bitLength);
+          data >>>= (8 - _bitLength);
+          _bitBuffer = 0;
+          _bitLength = 0;
+        }
+
+        _bitBuffer = (data << _bitLength) | _bitBuffer;
+        _bitLength = _bitLength + length;
+      };
+
+      _this.flush = function() {
+        if (_bitLength > 0) {
+          _out.writeByte(_bitBuffer);
+        }
+      };
+
+      return _this;
+    };
+
+    var getLZWRaster = function(lzwMinCodeSize) {
+
+      var clearCode = 1 << lzwMinCodeSize;
+      var endCode = (1 << lzwMinCodeSize) + 1;
+      var bitLength = lzwMinCodeSize + 1;
+
+      // Setup LZWTable
+      var table = lzwTable();
+
+      for (var i = 0; i < clearCode; i += 1) {
+        table.add(String.fromCharCode(i) );
+      }
+      table.add(String.fromCharCode(clearCode) );
+      table.add(String.fromCharCode(endCode) );
+
+      var byteOut = byteArrayOutputStream();
+      var bitOut = bitOutputStream(byteOut);
+
+      // clear code
+      bitOut.write(clearCode, bitLength);
+
+      var dataIndex = 0;
+
+      var s = String.fromCharCode(_data[dataIndex]);
+      dataIndex += 1;
+
+      while (dataIndex < _data.length) {
+
+        var c = String.fromCharCode(_data[dataIndex]);
+        dataIndex += 1;
+
+        if (table.contains(s + c) ) {
+
+          s = s + c;
+
+        } else {
+
+          bitOut.write(table.indexOf(s), bitLength);
+
+          if (table.size() < 0xfff) {
+
+            if (table.size() == (1 << bitLength) ) {
+              bitLength += 1;
+            }
+
+            table.add(s + c);
+          }
+
+          s = c;
+        }
+      }
+
+      bitOut.write(table.indexOf(s), bitLength);
+
+      // end code
+      bitOut.write(endCode, bitLength);
+
+      bitOut.flush();
+
+      return byteOut.toByteArray();
+    };
+
+    var lzwTable = function() {
+
+      var _map = {};
+      var _size = 0;
+
+      var _this = {};
+
+      _this.add = function(key) {
+        if (_this.contains(key) ) {
+          throw 'dup key:' + key;
+        }
+        _map[key] = _size;
+        _size += 1;
+      };
+
+      _this.size = function() {
+        return _size;
+      };
+
+      _this.indexOf = function(key) {
+        return _map[key];
+      };
+
+      _this.contains = function(key) {
+        return typeof _map[key] != 'undefined';
+      };
+
+      return _this;
+    };
+
+    return _this;
+  };
+
+  var createDataURL = function(width, height, getPixel) {
+    var gif = gifImage(width, height);
+    for (var y = 0; y < height; y += 1) {
+      for (var x = 0; x < width; x += 1) {
+        gif.setPixel(x, y, getPixel(x, y) );
+      }
+    }
+
+    var b = byteArrayOutputStream();
+    gif.write(b);
+
+    var base64 = base64EncodeOutputStream();
+    var bytes = b.toByteArray();
+    for (var i = 0; i < bytes.length; i += 1) {
+      base64.writeByte(bytes[i]);
+    }
+    base64.flush();
+
+    return 'data:image/gif;base64,' + base64;
+  };
+
+  //---------------------------------------------------------------------
+  // returns qrcode function.
+
+  return qrcode;
+}();
+
+// multibyte support
+!function() {
+
+  qrcode.stringToBytesFuncs['UTF-8'] = function(s) {
+    // http://stackoverflow.com/questions/18729405/how-to-convert-utf8-string-to-byte-array
+    function toUTF8Array(str) {
+      var utf8 = [];
+      for (var i=0; i < str.length; i++) {
+        var charcode = str.charCodeAt(i);
+        if (charcode < 0x80) utf8.push(charcode);
+        else if (charcode < 0x800) {
+          utf8.push(0xc0 | (charcode >> 6),
+              0x80 | (charcode & 0x3f));
+        }
+        else if (charcode < 0xd800 || charcode >= 0xe000) {
+          utf8.push(0xe0 | (charcode >> 12),
+              0x80 | ((charcode>>6) & 0x3f),
+              0x80 | (charcode & 0x3f));
+        }
+        // surrogate pair
+        else {
+          i++;
+          // UTF-16 encodes 0x10000-0x10FFFF by
+          // subtracting 0x10000 and splitting the
+          // 20 bits of 0x0-0xFFFFF into two halves
+          charcode = 0x10000 + (((charcode & 0x3ff)<<10)
+            | (str.charCodeAt(i) & 0x3ff));
+          utf8.push(0xf0 | (charcode >>18),
+              0x80 | ((charcode>>12) & 0x3f),
+              0x80 | ((charcode>>6) & 0x3f),
+              0x80 | (charcode & 0x3f));
+        }
+      }
+      return utf8;
+    }
+    return toUTF8Array(s);
+  };
+
+}();
+
+// Challenge URLs are ASCII: the optional nickname is already percent-encoded.
+// Never strip, shorten or substitute a fragment. A refused QR should fall back
+// to the same exact, copyable URL alongside the card instead.
+const MIN_MODULE=3,QUIET=4,LIMIT=2048;
+function matrix(url,maxModules=69){
+ if(typeof url!=='string'||url.length<1||url.length>LIMIT||/[^!-~]/.test(url))return null;
+ let parsed;try{parsed=new URL(url);}catch{return null;}
+ if((parsed.protocol!=='https:'&&!(parsed.protocol==='http:'&&['127.0.0.1','localhost','[::1]'].includes(parsed.hostname)))||
+    parsed.username||parsed.password||!/^#seed=[^&]+&ghost=[A-Za-z0-9_-]+(?:&name=[^&]+)?$/.test(parsed.hash)||parsed.href!==url)return null;
+ if(!Number.isInteger(maxModules)||maxModules<21||maxModules>177)return null;
+ for(const ecc of ['M','L']){
+  try{
+   const qr=qrcode(0,ecc);qr.addData(url,'Byte');qr.make();
+   const n=qr.getModuleCount();
+   if(n<=maxModules)return Array.from({length:n},(_,i)=>Array.from({length:n},(_,j)=>qr.isDark(i,j)));
+  }catch{}
+ }
+ return null;
+}
+function draw(ctx,url,x,y,size){
+ if(!ctx||typeof ctx.fillRect!=='function'||![x,y,size].every(Number.isFinite)||size<1)return false;
+ const grid=matrix(url,Math.min(177,Math.floor(size/MIN_MODULE)-QUIET*2));
+ if(!grid)return false;
+ const n=grid.length,unit=Math.floor(size/(n+QUIET*2));
+ const left=Math.round(x+(size-unit*n)/2),top=Math.round(y+(size-unit*n)/2);
+ const previous=ctx.fillStyle;
+ ctx.fillStyle='#fff';
+ ctx.fillRect(left-QUIET*unit,top-QUIET*unit,(n+QUIET*2)*unit,(n+QUIET*2)*unit);
+ ctx.fillStyle='#000';
+ for(let i=0;i<n;i++)for(let j=0;j<n;j++)
+  if(grid[i][j])ctx.fillRect(left+j*unit,top+i*unit,unit,unit);
+ ctx.fillStyle=previous;
+ return true;
+}
+const api=Object.freeze({matrix,draw,LIMIT,MIN_MODULE,QUIET});
+if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.RogueQR=api;
+})(typeof globalThis==='undefined'?globalThis:this);
+
+;
+(function(root){
+'use strict';
+const QR=typeof module!=='undefined'&&module.exports?require('./qr.cjs'):root.RogueQR;
+const WIDTH=1200,HEIGHT=675,COAL='#111511',IVORY='#f5efe3',ORANGE='#ff684a',DIM='#cbc4b3';
+const GAUNTLET_URL='https://eclin-hub.github.io/alpha-dungeon-play/?mode=gauntlet';
+const EMERALD='#56e6a3',CRIMSON='#ff6c91',CYAN='#61e5ff';
+const SANS='system-ui,-apple-system,"Segoe UI",sans-serif',MONO='ui-monospace,Menlo,Consolas,monospace';
+const COPY={
+ en:{mode:'DAILY',exp:'EXPEDITION',practice:'PRACTICE',scan:'SCAN TO RACE',noScan:'Exact ghost link in Share or Copy',net:'NET RETURN',risk:'MAX DRAWDOWN',fees:'FEES BURNED',feesBase:'of initial NAV',feeDrag:'FEE DRAG (30 BPS)',feeDragBase:'gross return − net return',beat:'Beat',reference:'BUY & HOLD',rank:'RIVAL RANK',presets:'RIVAL SQUADS',referenceOnly:'REFERENCE RIVALS',grade:'GRADE',mixedRoster:'MIXED ROSTER',tie:'TIED',play:'RACE THE GHOST',sim:'ticks · synthetic market',title:'ROGUE RUN',foil:'NET EQUITY',you:'YOU',ghost:'GHOST'},
+ fr:{mode:'DAILY',exp:'EXPÉDITION',practice:'ENTRAÎNEMENT',scan:'SCANNE POUR JOUER',noScan:'Lien fantôme exact via Partager ou Copier',net:'RENDEMENT NET',risk:'BAISSE MAXIMALE',fees:'FRAIS PAYÉS',feesBase:'du capital initial',feeDrag:'COÛT DES FRAIS (30 PB)',feeDragBase:'rendement brut − rendement net',beat:'A battu',reference:'ACHAT-CONSERVATION',rank:'CLASSEMENT',presets:'RIVAUX',referenceOnly:'RIVAUX DE RÉF.',grade:'NOTE',mixedRoster:'CLASSEMENT MIXTE',tie:'EX ÆQUO',play:'DÉFIER LE FANTÔME',sim:'ticks · marché fictif',title:'PARTIE ROGUE',foil:'CAPITAL NET',you:'TOI',ghost:'FANTÔME'}
+};
+function integer(x,min,max,field){
+ if(!Number.isSafeInteger(x)||x<min||x>max)throw new RangeError('Invalid '+field+'.');
+ return Object.is(x,-0)?0:x;
+}
+function canonicalDay(value){
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(value))return false;
+ const d=new Date(value+'T00:00:00Z');
+ return !Number.isNaN(d.valueOf())&&d.toISOString().slice(0,10)===value;
+}
+function tagValue(v){
+ if(typeof v!=='string')throw new RangeError('Invalid challenge tag.');
+ if(/^R[234]:/.test(v)){
+  const m=/^R[234]:(\d{4}-\d{2}-\d{2})(?::X)?$/.exec(v);
+  if(!m||m[0]!==v||!canonicalDay(m[1]))throw new RangeError('Invalid challenge day.');
+ }else if(!/^[A-Za-z][A-Za-z0-9_-]{0,25}$/.test(v)||/[\p{C}]/u.test(v))throw new RangeError('Invalid room tag.');
+ return v;
+}
+function bounded(v,max,otherwise){
+ if(typeof v!=='string')return otherwise;
+ const s=v.trim();
+ return s.length&&s.length<=max&&!/[\p{C}]/u.test(s)?s:otherwise;
+}
+function cleanURL(raw,tag){
+ if(raw==null||raw==='')return '';
+ if(typeof raw!=='string')throw new RangeError('Invalid replay URL.');
+ // Take only the site URL before validation, so even long opaque ghost data is never parsed or printed.
+ const stop=raw.search(/[?#]/),site=stop<0?raw:raw.slice(0,stop);
+ if(site.length>384||/[\x00-\x20\x7f]/.test(site))throw new RangeError('Invalid replay URL.');
+ let url;try{url=new URL(site);}catch{throw new RangeError('Invalid replay URL.');}
+ if(url.protocol==='file:')return ''; // No local filesystem paths on an exported image.
+ if(url.protocol!=='https:'&&!(url.protocol==='http:'&&['127.0.0.1','localhost','[::1]'].includes(url.hostname)))throw new RangeError('Invalid replay URL.');
+ if(url.username||url.password)throw new RangeError('Invalid replay URL.');
+ // Do not share private queries, score fragments, session tokens or arbitrary anchors.
+ url.search='';
+ url.hash=/^R[234]:/.test(tag)?tag:''; // Keep exactly the validated day/mode, never the incoming score.
+ return url.toString().replace(/^https?:\/\//,'').replace(/\/$/,'');
+}
+function challengeURL(raw,tag){
+ if(typeof raw!=='string'||raw.length>8400)return '';
+ try{
+  const u=new URL(raw);
+  if(u.origin!=='https://eclin-hub.github.io'||u.pathname!=='/alpha-dungeon-play/'||u.username||u.password||u.search)return '';
+  const G=typeof module!=='undefined'&&module.exports?require('../engine/ghost.cjs'):root.RogueGhost;
+  return G?.read(u.hash)?.seed===tag?u.href:'';
+ }catch{return '';}
+}
+function equityCurve(raw,label,actualTicks){
+ if(raw==null)return null;
+ if(!Array.isArray(raw)||raw.length<(actualTicks===undefined?2:1)||raw.length>1009)throw new RangeError('Invalid '+label+'.');
+ const copy=[];
+ const end=actualTicks===undefined?raw.length:Math.min(raw.length,actualTicks+1);
+ for(let i=0;i<end;i++){
+  const n=raw[i];
+  if(!Object.hasOwn(raw,i)||!Number.isFinite(n)||n<0)throw new RangeError('Invalid '+label+' value.');
+  copy.push(n);
+ }
+ return copy;
+}
+function gauntletState(raw,tag,ticks){
+ if(raw==null)return null;
+ if(typeof raw!=='object'||Array.isArray(raw))throw new RangeError('Invalid gauntlet state.');
+ const floor=integer(raw.floor,1,Number.MAX_SAFE_INTEGER,'gauntlet floor');
+ const plannedTicks=integer(raw.plannedTicks,1,1008,'planned gauntlet ticks');
+ const actual=integer(ticks,1,plannedTicks,'actual gauntlet ticks');
+ if(tag!=='G1-F'+floor||typeof raw.cleared!=='boolean')throw new RangeError('Invalid gauntlet tag or clearance.');
+ const liquidationTick=raw.liquidationTick==null?null:integer(raw.liquidationTick,actual,actual,'gauntlet liquidation tick');
+ if(raw.wiped!==undefined&&typeof raw.wiped!=='boolean')throw new RangeError('Invalid gauntlet wipe flag.');
+ const wiped=raw.wiped===true;
+ if(raw.cleared&&(liquidationTick!==null||wiped||actual!==plannedTicks))throw new RangeError('Invalid cleared gauntlet.');
+ return Object.freeze({floor,plannedTicks,cleared:raw.cleared,liquidationTick,...(wiped?{wiped}:{})});
+}
+function floorStatus(g,lang,ticks){
+ if(g.wiped)return lang==='fr'
+  ?'ÉLIMINÉ AU NIVEAU '+g.floor+' · TICK '+ticks
+  :'WIPED ON FLOOR '+g.floor+' · TICK '+ticks;
+ if(g.liquidationTick!==null)return lang==='fr'
+  ?'LIQUIDÉ AU NIVEAU '+g.floor+' · TICK '+g.liquidationTick
+  :'LIQUIDATED ON FLOOR '+g.floor+' · TICK '+g.liquidationTick;
+ if(g.floor>10)return lang==='fr'?(g.cleared?'FRANCHI':'NON FRANCHI'):(g.cleared?'CLEARED':'NOT CLEARED');
+ const floor=(lang==='fr'?'NIVEAU ':'FLOOR ')+g.floor+(g.floor===10&&g.cleared?'':'/10');
+ return floor+(lang==='fr'?(g.cleared?' FRANCHI':' NON FRANCHI'):(g.cleared?' CLEARED':' NOT CLEARED'));
+}
+function floorTitle(g,lang,ticks){
+ if(g.floor>10)return (lang==='fr'?'NIVEAU SANS FIN ':'ENDLESS FLOOR ')+g.floor;
+ return floorStatus(g,lang,ticks);
+}
+function validate(input){
+ if(!input||typeof input!=='object')throw new TypeError('Invalid Rogue score.');
+ const lang=input.lang??'en';
+ if(!Object.hasOwn(COPY,lang))throw new RangeError('Invalid language.');
+ const tag=tagValue(input.tag);
+ const gauntlet=gauntletState(input.gauntlet,tag,input.ticks);
+ if(!gauntlet&&/^G1-F[0-9]+$/.test(tag))throw new RangeError('Missing gauntlet state.');
+ const ticks=input.ticks===undefined?(tag.endsWith(':X')?1008:252):input.ticks;
+ if(!gauntlet&&ticks!==252&&ticks!==1008)throw new RangeError('Invalid tick count.');
+ const netBps=integer(input.netBps,-10000,999999,'net bps');
+ const drawdownBps=integer(input.drawdownBps,0,10000,'drawdown bps');
+ const feeDragBps=input.feeDragBps==null?null:integer(input.feeDragBps,-999999,999999,'fee drag bps');
+ const feeBps=input.feeBps==null&&feeDragBps!==null?null:integer(input.feeBps,0,999999,'fee bps');
+ const total=integer(input.total,2,99,'preset total');
+ const rank=integer(input.rank,1,total,'preset rank');
+ if(input.tied!==undefined&&typeof input.tied!=='boolean')throw new RangeError('Invalid tie flag.');
+ const benchBps=input.benchBps==null?null:integer(input.benchBps,-10000,999999,'benchmark bps');
+ const beat=Array.isArray(input.beat)?input.beat.slice(0,2).map(x=>bounded(x,25,'')).filter(Boolean).join(' · '):bounded(input.beat,54,'');
+ const gradeScore=input.gradeScore==null?null:input.gradeScore;
+ if(gradeScore!==null&&(!Number.isFinite(gradeScore)||gradeScore<.1||gradeScore>100||Math.abs(gradeScore*10-Math.round(gradeScore*10))>1e-8))throw new RangeError('Invalid grade.');
+ const gradeTier=bounded(input.gradeTier,26,'');
+ return {lang,tag,ticks,...(gauntlet?{gauntlet}:{}),netBps,drawdownBps,feeBps,feeDragBps,gradeScore,gradeTier,practice:input.practice===true,ghostUrl:gauntlet?'':challengeURL(input.ghostUrl,tag),referenceOnly:input.referenceOnly===true,mixedRoster:input.mixedRoster===true,beat,rank,total,tied:!!input.tied,benchBps,
+  curve:equityCurve(input.curve,'net equity curve',gauntlet?ticks:undefined),ghostCurve:equityCurve(input.ghostCurve,'ghost equity curve',gauntlet?ticks:undefined),
+  title:gauntlet?floorTitle(gauntlet,lang,ticks):bounded(input.title,42,COPY[lang].title),presetLabel:bounded(input.presetLabel,26,''),url:gauntlet?GAUNTLET_URL:cleanURL(input.url,tag)};
+}
+function percent(value,signed,lang){
+ const n=(Math.abs(value)/100).toFixed(2).replace('.',lang==='fr'?',':'.');
+ return(value<0?'−':signed&&value>0?'+':'')+n+(lang==='fr'?' %':'%');
+}
+function type(c,v,x,y,w,font=MONO,px=28,ink=IVORY,weight=800,min=14){
+ c.textAlign='left';c.textBaseline='alphabetic';c.fillStyle=ink;c.font=weight+' '+px+'px '+font;
+ while(px>min&&c.measureText(v).width>w)c.font=weight+' '+(--px)+'px '+font;
+ c.fillText(v,x,y,w);
+}
+function box(c,x,y,w,h,ink){c.fillStyle=ink;c.fillRect(x,y,w,h);}
+function line(c,x,y,z,w,ink='#545547',thickness=1){
+ c.beginPath();c.moveTo(x,y);c.lineTo(z,w);c.lineWidth=thickness;c.strokeStyle=ink;c.stroke();
+}
+function poly(c,p,ink){
+ c.beginPath();c.moveTo(...p[0]);p.slice(1).forEach(pt=>c.lineTo(...pt));c.closePath();c.fillStyle=ink;c.fill();
+}
+function sigil(c,img,chart){
+ box(c,0,0,WIDTH,HEIGHT,COAL);
+ if(img){
+  const h=536,w=h*img.naturalWidth/img.naturalHeight;
+  c.save();c.globalAlpha=.78;c.drawImage(img,879-w*.64,0,w,h);c.restore();
+ }
+ const fade=c.createLinearGradient(0,0,WIDTH,0);
+ fade.addColorStop(0,COAL);fade.addColorStop(.47,COAL);fade.addColorStop(.77,'rgba(17,21,17,.22)');fade.addColorStop(1,'rgba(17,21,17,.52)');
+ box(c,0,0,WIDTH,HEIGHT,fade);
+ if(chart)return;
+ for(const [r,a,b,ink] of [[121,.2,2.1,'#716052'],[121,2.29,5.9,'#716052'],[102,-.5,.9,ORANGE],[102,2.2,4.7,ORANGE],[81,.15,6.1,'#6d6c57']]){
+  c.beginPath();c.arc(835,250,r,a,b);c.lineWidth=r===102?3:1;c.strokeStyle=ink;c.stroke();
+ }
+ poly(c,[[835,160],[904,250],[835,338],[766,250]],'#a2795b');
+ poly(c,[[835,166],[899,250],[835,332],[771,250]],COAL);
+ poly(c,[[835,180],[888,250],[835,278],[781,250]],'#393a2d');
+ poly(c,[[835,278],[888,250],[835,316],[781,250]],'#262d23');
+ poly(c,[[835,228],[858,250],[835,274],[812,250]],ORANGE);
+ poly(c,[[835,240],[846,250],[835,262],[823,250]],IVORY);
+}
+// Graph is confined to the otherwise decorative space between the net figure and AI rank.
+function equityFoil(c,d,t,ink){
+ const x=619,y=209,w=297,h=158;
+ const panel=c.createLinearGradient(x,y,x+w,y+h);
+ panel.addColorStop(0,'#2c3028');panel.addColorStop(.21,'#151c17');
+ panel.addColorStop(.46,'#232e2e');panel.addColorStop(.67,'#181e18');panel.addColorStop(.86,'#302920');panel.addColorStop(1,'#181b17');
+ box(c,x,y,w,h,panel);
+ const l=x+12,r=x+w-12,top=y+40,bottom=y+h-37;
+ for(let i=0;i<5;i++){
+  const a=top+(bottom-top)*i/4;
+  line(c,l,a,r,a,i%2===0?'#384137':'#2e382f',1);
+ }
+ for(let i=1;i<7;i++){
+  const a=l+(r-l)*i/7;
+  line(c,a,top,a,bottom,'#303a32',1);
+ }
+ line(c,x,y,x+w,y,'#80705e');
+ line(c,x,y+h,x+w,y+h,'#494c40');
+ const all=[d.curve,d.ghostCurve].filter(Boolean).flat();
+ const hi=Math.max(...all)||1,lo=Math.min(...all)/hi,spread=1-lo;
+ const timeline=Math.max(1,Math.max(d.curve?.length??0,d.ghostCurve?.length??0)-1);
+ const each=(seq,color,width)=>{
+  if(!seq)return;
+  c.beginPath();
+  for(let i=0;i<seq.length;i++){
+   const xx=l+(r-l)*i/timeline;
+   const yy=spread>0?bottom-(bottom-top)*(seq[i]/hi-lo)/spread:(bottom+top)/2;
+   if(i===0){c.moveTo(xx,yy);if(seq.length===1)c.lineTo(xx+3,yy);}
+   else c.lineTo(xx,yy);
+  }
+  c.save();c.strokeStyle=color;c.lineWidth=width;c.shadowColor=color;c.shadowBlur=10;c.stroke();c.restore();
+ };
+ each(d.ghostCurve,CYAN,2.4);each(d.curve,ink,3.8);
+ type(c,t.foil,l,y+26,w-24,MONO,19,DIM,750);
+ if(d.curve)type(c,t.you,l,y+h-11,90,MONO,17,ink,800);
+ if(d.ghostCurve)type(c,t.ghost,l+101,y+h-11,w-115,MONO,17,CYAN,800);
+}
+function paint(c,d,img){
+ const t=COPY[d.lang],hasDrag=d.feeBps===null&&d.feeDragBps!==null,chart=!!(d.curve||d.ghostCurve);
+ const chartInk=d.netBps<0?CRIMSON:EMERALD;
+ const roster=d.referenceOnly?t.referenceOnly:d.mixedRoster?t.mixedRoster:t.presets;
+ sigil(c,img,chart);
+ if(chart)equityFoil(c,d,t,chartInk);
+ c.strokeStyle='#7b6e59';c.lineWidth=1;c.strokeRect(21.5,21.5,1157,632);
+ line(c,48,77,93,77,ORANGE,4);
+ type(c,'ALPHA DUNGEON   /   '+(d.gauntlet?'GAUNTLET':d.tag.endsWith(':X')?t.exp:t.mode),107,88,740,MONO,30,IVORY,850);
+ if(d.practice)type(c,t.practice,50,118,445,MONO,18,ORANGE,850);
+ type(c,d.tag,871,88,282,MONO,30,DIM,800);
+ if(d.gauntlet)type(c,d.ticks+'/'+d.gauntlet.plannedTicks+' TICKS',825,118,327,MONO,18,DIM,750);
+ const floor=d.gauntlet;
+ const floorInk=!floor?IVORY:(floor.wiped||floor.liquidationTick!==null)?CRIMSON:floor.floor>=10&&floor.cleared?'#ffb000':IVORY;
+ type(c,d.title,47,181,floor?865:734,SANS,floor?52:70,floorInk,900);
+ if(floor?.floor>10)type(c,floorStatus(floor,d.lang,d.ticks),49,211,556,MONO,20,floorInk,850);
+ type(c,t.net,49,236,630,MONO,31,DIM,800);
+ type(c,percent(d.netBps,true,d.lang),41,361,chart?556:737,SANS,124,d.netBps<0?(chart?CRIMSON:ORANGE):IVORY,950);
+ box(c,936,161,217,190,'#20271ce8');
+ line(c,936,161,1153,161,d.rank===1&&!d.tied?'#ffb000':ORANGE,2);
+ type(c,t.rank,950,199,196,MONO,28,DIM,800);
+ type(c,d.rank+'/'+d.total,946,269,199,SANS,73,IVORY,900);
+ type(c,d.tied?t.tie:roster,951,303,192,MONO,25,ORANGE,850);
+ type(c,d.presetLabel||(d.tied?roster:''),951,332,192,MONO,22,DIM,750);
+ if(d.beat){
+  const prefix=d.beat.toLowerCase().startsWith(t.beat.toLowerCase()+' ')?'':t.beat+' ';
+  type(c,prefix+d.beat,48,387,856,SANS,32,DIM,750,24);
+ }
+ line(c,48,397,1151,397,'#89836b');
+ box(c,47,418,1106,141,'#1c221a');
+ line(c,423,431,423,547,'#656150');line(c,790,431,790,547,'#656150');
+ const qr=!!(d.ghostUrl&&QR?.draw(c,d.ghostUrl,949,410,193));
+ for(const [x,caption,value] of [
+  [66,t.risk,percent(d.drawdownBps,false,d.lang)],[440,hasDrag?t.feeDrag:t.fees,percent(hasDrag?d.feeDragBps:-d.feeBps,true,d.lang)],...(!qr?[[808,t.reference,d.benchBps==null?'—':percent(d.benchBps,true,d.lang)]]:[])
+ ]){
+  type(c,caption,x,457,325,MONO,29,DIM,800);
+  type(c,value,x,515,330,SANS,52,IVORY,900);
+ }
+ type(c,hasDrag?t.feeDragBase:t.feesBase,440,545,330,SANS,28,DIM,650);
+ type(c,d.gauntlet?(d.lang==='fr'?'JOUER AU GAUNTLET':'PLAY THE GAUNTLET'):t.play,48,599,380,MONO,31,ORANGE,900);
+ if(d.gradeScore!==null){
+  const n=new Intl.NumberFormat(d.lang==='fr'?'fr-FR':'en-US',{style:'percent',maximumFractionDigits:1}).format(d.gradeScore/100);
+  type(c,t.grade+' '+n+(d.gradeTier?' · '+d.gradeTier:''),445,599,qr?484:707,MONO,25,d.gradeScore>=80?'#ffb000':d.gradeScore>=60?EMERALD:DIM,800);
+ }else type(c,d.ticks.toLocaleString(d.lang==='fr'?'fr-FR':'en-US')+' '+t.sim,462,599,689,SANS,27,DIM,650);
+ if(qr){
+  type(c,t.scan,950,632,193,MONO,16,IVORY,850);
+  type(c,'eclin-hub.github.io/alpha-dungeon-play',48,640,875,MONO,30,IVORY,750,24);
+ }else{
+  if(d.ghostUrl)type(c,t.noScan,650,622,492,MONO,16,DIM,740);
+  type(c,d.url||d.tag,48,640,1102,MONO,36,IVORY,750,24);
+ }
+}
+function art(){
+ return new Promise(resolve=>{
+  if(typeof root.Image!=='function'){resolve(null);return;}
+  const i=new root.Image();
+  const finish=value=>{clearTimeout(timer);i.onload=null;i.onerror=null;resolve(value);};
+  const timer=setTimeout(()=>finish(null),900);
+  i.onload=()=>finish(i.naturalWidth>0&&i.naturalHeight>0?i:null);
+  i.onerror=()=>finish(null);
+  i.src='./ordeal-bg.svg';
+ });
+}
+function render(score,img){
+ const canvas=root.document.createElement('canvas');
+ canvas.width=WIDTH;canvas.height=HEIGHT;
+ const c=canvas.getContext('2d',{alpha:false});
+ if(!c||typeof canvas.toBlob!=='function')throw Error('PNG export unavailable.');
+ paint(c,score,img);
+ return new Promise((resolve,reject)=>{
+  try{canvas.toBlob(blob=>blob?resolve(blob):reject(Error('PNG export failed.')),'image/png');}
+  catch(e){reject(e);}
+ });
+}
+// Keep the exact validated challenge even when it is too dense for a readable QR.
+async function withGhostMetadata(blob,url){
+ if(!url)return blob;
+ const data=new Uint8Array(await blob.arrayBuffer());
+ if(data.length<20||![137,80,78,71,13,10,26,10].every((v,i)=>data[i]===v))return blob;
+ const end=data.length-12;
+ if(![0,0,0,0,73,69,78,68].every((v,i)=>data[end+i]===v))return blob;
+ const body=new TextEncoder().encode('GhostURL\0'+url),chunk=new Uint8Array(body.length+12),dv=new DataView(chunk.buffer);
+ dv.setUint32(0,body.length);chunk.set([116,69,88,116],4);chunk.set(body,8); // tEXt
+ let crc=0xffffffff;
+ for(let i=4;i<chunk.length-4;i++){
+  crc^=chunk[i];for(let b=0;b<8;b++)crc=(crc>>>1)^((crc&1)?0xedb88320:0);
+ }
+ dv.setUint32(chunk.length-4,(crc^0xffffffff)>>>0);
+ return new Blob([data.subarray(0,end),chunk,data.subarray(end)],{type:'image/png'});
+}
+async function png(input){
+ const score=validate(input);
+ if(!root.document)throw Error('A browser is required to export the card.');
+ const bg=await art();
+ let blob;try{blob=await render(score,bg);}catch(e){if(!bg)throw e;blob=await render(score,null);}
+ return withGhostMetadata(blob,score.ghostUrl);
+}
+const api={WIDTH,HEIGHT,validate,png,withGhostMetadata};
+if(typeof module!=='undefined'&&module.exports)module.exports=api;
+else root.RogueScore=api;
+})(typeof globalThis==='undefined'?this:globalThis);
+
+;
+(function(){
+'use strict';
+const E=RogueEngine,L=RogueLadder,F=RogueLoadout,P=RoguePolicy,G=RogueGauntlet;
+const $=id=>document.getElementById(id);
+const canon='https://eclin-hub.github.io/alpha-dungeon-play/';
+const manifest=JSON.parse($('ai-benchmarks').textContent),benchmarkRecords=manifest.models;
+const protocol=JSON.parse($('blind-prompt').textContent);
+const referenceOnly=protocol.summary.verified===0,mixedRoster=protocol.summary.verified>0&&!protocol.summary.allVerified;
+if(benchmarkRecords.length!==5)throw Error('Exactly five preset squads are required');
+const words={
+ blind:['BLIND SEED','GRAINE À L’AVEUGLE'],headline:['Outtrade the ghost.','Bats le fantôme.'],loadIntro:['Zero lookahead. 30 bps on turnover. Outtrade five rivals on today’s blind market.','Aucun prix futur. 30 pb sur la rotation. Bats cinq rivaux sur le marché du jour.'],mode:['Run mode','Mode de jeu'],presets:['Quick presets','Stratégies rapides'],daily:['Daily · 252 ticks','Daily · 252 ticks'],expedition:['Expedition · 1,008 ticks','Expédition · 1 008 ticks'],
+ trend:['Trend Follower','Suivi de tendance'],trendTip:['Ride the tape','Suivre le mouvement'],revert:['Mean Reversion','Retour à la moyenne'],revertTip:['Fade the move','Jouer le retour'],breakout:['Vol Breakout','Cassure de volatilité'],breakoutTip:['Chase the break','Suivre la cassure'],
+ oneLine:['YOUR RULE','TA RÈGLE'],run:['Run arena','Lancer le duel'],forge:['Open Forge','Ouvrir la Forge'],forgeHint:['Build a rule using past prices and position state. A cloned squad keeps every sleeve and rule.','Crée une règle à partir des prix passés et de la position. Une escouade clonée conserve toutes ses règles.'],metric:['Metric','Indicateur'],window:['Window','Fenêtre'],compare:['Compare','Comparer'],threshold:['Threshold','Seuil'],exposure:['Target exposure','Exposition cible'],otherwise:['Otherwise','Sinon'],long:['+100% long','+100 % acheteur'],halfLong:['+50% long','+50 % acheteur'],cash:['0% cash','0 % liquide'],halfShort:['−50% short','−50 % vendeur'],short:['−100% short','−100 % vendeur'],cashOpt:['Cash','Liquidités'],hold:['Keep exposure','Maintenir la cible'],equip:['Equip rule','Équiper la règle'],
+ disclaimer:['Five local reference squads · provider receipts pending. Same seed and fees for every contender.','Cinq escouades de référence · preuves fournisseurs en attente. Même graine et mêmes frais pour tous.'],classic:['Classic AD1 / D1','Classique AD1 / D1'],tick:['TICK','TICK'],net:['NET RETURN','RENDEMENT NET'],aiRank:['RIVAL RANK','RANG'],arenaTitle:['The arena','L’arène'],postTitle:['Post-Mortem','Débrief'],loadout:['Back to Loadout','Revenir à la préparation'],rankings:['Rival ladder','Classement des rivaux'],rankNote:['Same seed, same Forge schema and fees. Ties use net return rounded to 1 bp.','Même graine, même schéma Forge et mêmes frais. Les ex æquo sont calculés au point de base près.'],regimes:['Regimes revealed','Régimes révélés'],poster:['X score card','Carte de score pour X'],makeCard:['Create PNG','Créer le PNG'],download:['Download PNG','Télécharger le PNG'],copy:['Copy ghost link','Copier le lien fantôme'],inspectAi:['Inspect rival squads','Inspecter les rivaux'],close:['Close','Fermer'],playback:['Playback speed','Vitesse de lecture'],instant:['Instant','Instantané'],legendYou:['Your squad','Ton escouade'],legendBench:['Buy & Hold','Achat-conservation'],shareX:['Share on X','Partager sur X'],proposed:['Pinned system prompt for the one-shot protocol. See each slot for capture status.','Prompt système du protocole à un essai. Chaque escouade indique son statut.'],viewPrompt:['View the exact protocol prompt','Voir le prompt exact du protocole'],shareWarning:['The ghost link contains your strategy. Share it only if you want others to see it.','Le lien du fantôme contient ta stratégie. Partage-le seulement si tu veux la rendre lisible.'],
+ gradeTitle:['DUNGEON GRADE','NOTE DU DONJON'],gradeExplain:['What goes into this grade?','Comment la note est calculée ?'],
+ gradeMethod:['Cash or break-even: 25%. A loss scores less; ruin scores 0.1%. Winners: 60 + Calmar (14) + excess vs buy & hold (10) + rivals beaten (8) + drawdown control (8), capped by drawdown. Game grade, not a return or an affiliation.','Cash ou équilibre : 25 %. Une perte vaut moins ; la ruine vaut 0,1 %. En gain : 60 + Calmar (14) + surperformance face au buy & hold (10) + rivaux battus (8) + maîtrise du drawdown (8), avec un plafond lié au drawdown. Note de jeu, pas un rendement ni une affiliation.'],
+ chartReviewTitle:['Replay the tape','Revoir la partie'],chartHint:['Drag to inspect each tick. Lines show cumulative return after fees.','Déplace le curseur pour lire chaque tick. Les courbes montrent le rendement cumulé après frais.'],chartSlider:['Inspect tick','Inspecter le tick'],
+ journalHistory:['Last 30 days','30 derniers jours'],revealRule:['Reveal challenger strategy','Voir la stratégie du fantôme'],
+ nickname:['Public nickname (optional)','Pseudo public (facultatif)'],replyGhost:['Send your ghost back','Renvoie-lui ton fantôme'],
+ simTitle:['How the market is simulated','Comment le marché est simulé'],community:['Community ladder','Classement communautaire'],
+ simBody:['Seeded synthetic prices combine drift, noise and regime shocks. The rule only sees closes and position state through tick t; the order uses the next close at t+1. R3/R4 charges 30 bp on each sleeve’s absolute target change, including the exit. This is not a forecast or live trading.','Les prix synthétiques combinent tendance, bruit et chocs. La règle voit les clôtures et l’état de la position jusqu’au tick t ; l’ordre s’exécute à la clôture suivante t+1. En R3/R4, chaque variation absolue d’exposition coûte 30 pb, sortie comprise. Ce n’est ni une prévision ni du trading réel.'],
+ gameModes:['Game mode','Mode de jeu'],gameDaily:['Daily Arena','Arène du jour'],gameGauntlet:['The Gauntlet · 10 floors','The Gauntlet · 10 étages'],
+ floorSelect:['Floor select','Choix de l’étage'],floorClear:['Clear conditions','Conditions de réussite'],floorHazards:['Hazard modifiers','Dangers et paramètres'],
+ gauntletBlind:['The Gauntlet · Blind campaign','The Gauntlet · Campagne à l’aveugle'],activeContract:['Active Contract','Contrat actif'],resumeDraft:['Your floor clear is saved. Draft a contract to continue.','Ton étage franchi est enregistré. Choisis un contrat pour continuer.'],
+ brokerTitle:['Pick your Prime Broker contract','Choisis ton contrat de courtage'],resetCampaign:['Reset run','Réinitialiser la campagne'],
+ resetGauntletInfo:['Start a fresh campaign seed at Floor 1. This clears Gauntlet progress on this device only. Daily streaks and history stay unchanged.','Repars de l’étage 1 sur une nouvelle graine. Seule la progression Gauntlet sur cet appareil est effacée. Le Daily reste intact.'],
+ cancelReset:['Cancel','Annuler'],tweakGauntlet:['Tweak rule in Forge','Ajuster la règle en Forge']
+};
+const envLabels={
+ bull:['Steady Bull','Hausse régulière','An upward drift through shallow pullbacks.','Une hausse progressive avec de petits replis.'],
+ crash:['Volatility Crash','Krach de volatilité','A sudden break followed by wider swings.','Un décrochage brutal suivi de variations plus fortes.'],
+ range:['Choppy Range','Range haché','Direction keeps reversing inside a band.','Le prix inverse souvent sa direction dans une bande.'],
+ rug:['Parabolic Rug-Pull','Hausse parabolique puis chute','A fast melt-up before an abrupt reversal.','Une envolée rapide, puis un retournement brutal.']
+};
+const metrics=[['sma','Moving average','Moyenne mobile'],['ema','Exponential moving average','Moyenne exponentielle'],['return','Return (decimal)','Rendement (décimal)'],['rsi','RSI (0–100)','RSI (0–100)'],['volatility','Volatility (decimal)','Volatilité (décimal)'],['breakoutGap','Breakout gap (decimal)','Écart de cassure (décimal)'],['close','Previous close','Clôture précédente'],['pos','Signed position','Position signée'],['bars_in_trade','Bars in trade','Barres dans le trade'],['trade_pnl','Trade P&L (decimal)','P&L du trade (décimal)'],['dd','Drawdown (decimal)','Drawdown (décimal)'],['peak_dd','Peak drawdown (decimal)','Drawdown depuis le pic (décimal)']];
+const noWindow=new Set(['close','pos','bars_in_trade','trade_pnl','dd','peak_dd']);
+const initialHash=()=>{try{return decodeURIComponent(location.hash.slice(1));}catch{return '';}};
+if(/^(?:AD1|D1:)/.test(initialHash())){location.replace('classic.html'+location.hash);return;}
+let language='en';try{if(localStorage.getItem('alpha.r2.lang')==='fr')language='fr';}catch{}
+const tr=(a,b)=>language==='fr'?b:a;
+const w=key=>words[key]?.[language==='fr'?1:0]||key;
+const pct=(v,sign=true)=>new Intl.NumberFormat(language==='fr'?'fr-FR':'en-US',{style:'percent',minimumFractionDigits:2,maximumFractionDigits:2,signDisplay:sign?'exceptZero':'never'}).format(Math.abs(v)<.00005?0:v).replace(/^-/,'−');
+const ni=x=>new Intl.NumberFormat(language==='fr'?'fr-FR':'en-US').format(x);
+const elem=(tag,text,klass)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(klass)n.className=klass;return n;};
+const selected=initialHash();
+window.addEventListener("hashchange",()=>{if(initialHash()!==selected)location.reload();});
+function parseChallenge(h){
+ const m=/^(R[234]):(\d{4}-\d{2}-\d{2})(?::(X))?(?::(0|-?[1-9]\d{0,6}))?$/.exec(h);
+ const day=m&&E.daily(m[2],m[1]);
+ return day?{day,exp:!!m[3],target:m[4]===undefined?null:Number(m[4])}:null;
+}
+const inbound=RogueGhost.read(location.hash),ghostRequest=inbound&&parseChallenge(inbound.seed);
+const requested=ghostRequest||parseChallenge(selected);
+let day=requested?.day||E.daily(new Date(),'R4'),exp=!!requested?.exp,target=requested?.target??null,challengerPlan=ghostRequest?inbound.plan:null;
+let challengerNickname=ghostRequest?inbound.nickname||'':'',challengeMemo=null;
+let storage=null;try{storage=localStorage;}catch{}
+const journal=RogueJournal.create(storage),campaign=RogueGauntletProgress.create(storage),nicknameKey='alpha.r4.nickname';
+const params=new URLSearchParams(location.search);
+let gameMode=params.get('mode')==='gauntlet'?'gauntlet':'daily';
+const gauntletURL=canon+'?mode=gauntlet';
+const inGauntlet=()=>gameMode==='gauntlet';
+try{$('ghostNickname').value=storage?.getItem(nicknameKey)||'';}catch{}
+const isR4=()=>inGauntlet()||P.versionOf(day)==='R4';
+const safeRelease=new URLSearchParams(location.search).get('release');
+$('buildVersion').textContent='R4.2'+(safeRelease&&/^[a-zA-Z0-9._-]{1,28}$/.test(safeRelease)?' · '+safeRelease:'');
+let phase='loadout',draftOnly=false,equipped=null,report=null,pngUrl=null,runId=0,pngRun=0,speed=1;
+const examplePrices=Object.freeze(Array.from({length:201},(_,i)=>100+i*.2+Math.sin(i/6)*.14));
+const sampleCtx=Object.freeze({close:examplePrices.at(-1),pos:.25,trade_pnl:.015,bars_in_trade:6,dd:.02,peak_dd:.02,
+ metric:(name,n)=>E.metric(examplePrices,name,n)});
+const firstExample='return(10) > 0.01 ? 0.75 : 0';
+let ruleError=null;
+function showRule(){
+ const input=$('expression'),v=input.value,out=$('ruleStatus'),hint=$('ruleExample');
+ $('ruleChips').hidden=true;input.removeAttribute('aria-invalid');ruleError=null;
+ if(!v.trim()){out.dataset.state='empty';out.textContent=equipped?tr('FORGE SQUAD EQUIPPED','ESCOUADE FORGE ÉQUIPÉE'):tr('NO RULE · Cash unless you enter a rule','AUCUNE RÈGLE · Liquidités par défaut');hint.textContent=tr('Example: ','Exemple : ')+firstExample;return true;}
+ try{
+  const result=RogueRule.preview(v,sampleCtx);
+  if(result.value===null){out.dataset.state='sample-missing';
+   const issues={'division-by-zero':tr('division by zero','division par zéro'),'non-finite':tr('non-finite value','valeur non finie'),missing:tr('missing input','donnée manquante')};
+   out.textContent=tr('VALID SYNTAX · Sample unavailable: ','SYNTAXE VALIDE · Exemple indisponible : ')+(issues[result.issue]||result.issue);
+  }else{
+   out.dataset.state='valid';
+   const value=new Intl.NumberFormat(language==='fr'?'fr-FR':'en-US',{minimumFractionDigits:2,maximumFractionDigits:2,signDisplay:'exceptZero'}).format(result.value);
+   out.textContent=tr('VALID · Sample signal: ','VALIDE · Signal d’exemple : ')+value;
+  }
+  hint.textContent=tr('Fixed example, not a preview of the daily tape.','Exemple fixe, sans données du Daily.');
+  return true;
+ }catch(e){
+  ruleError=e;out.dataset.state='invalid';out.textContent=tr('INVALID · ','INVALIDE · ')+e.message;
+  hint.textContent=tr('Try: ','Essaie : ')+firstExample;input.setAttribute('aria-invalid','true');$('ruleChips').hidden=false;
+  return false;
+ }
+}
+const legacyCardText={
+ trend:'return(12) > 0 ? 0.75 : return(12) < 0 ? -0.75 : 0',
+ revert:'rsi(14) <= 30 ? 0.6 : rsi(14) >= 70 ? -0.6 : 0',
+ breakout:'return(10) > 2 * vol(20) ? 0.65 : return(10) < -2 * vol(20) ? -0.65 : 0'
+};
+let activeCard=null;
+function unselectCards(){activeCard=null;document.querySelectorAll('[data-quick]').forEach(x=>x.setAttribute('aria-pressed','false'));}
+function pickCard(button){
+ const key=button.dataset.quick,config=P.quickConfig(key,inGauntlet()?'R4':day);
+ unselectCards();button.setAttribute('aria-pressed','true');equipped=null;activeCard=config;
+ $('expression').value=config.line??legacyCardText[config.key];$('loadError').textContent='';
+ drawLoad();RogueSynth.unlock('click');
+}
+function utcNow(){return new Date();}
+function refreshDay(){
+ if(!requested&&phase==='loadout'){
+  const today=E.daily(utcNow(),'R4');if(today.id!==day.id){day=today;unselectCards();}
+ }
+}
+function journalSnapshot(){return journal.snapshot(utcNow(),exp);}
+function rankedEligible(){return isR4()&&!challengerPlan&&day.date===utcNow().toISOString().slice(0,10);}
+let journalKey='';
+function paintCountdown(t=utcNow()){
+ const s=Math.ceil(RogueJournal.countdown(t)/1000),clock=[Math.floor(s/3600),Math.floor(s/60)%60,s%60].map(n=>String(n).padStart(2,'0')).join(':');
+ $('seedCountdown').textContent=tr('Next UTC seed ','Prochaine graine UTC ')+clock;
+}
+function drawJournal(){
+ const t=utcNow(),j=journalSnapshot(),eligible=rankedEligible();
+ const mode=!eligible||j.hasToday?'practice':!j.available?'untracked':'ranked';
+ const banner=$('runModeBanner');
+ banner.dataset.mode=mode;banner.textContent=mode==='ranked'?tr('RANKED · first run today','CLASSÉ · première partie du jour'):mode==='practice'?tr('PRACTICE · unlimited runs','ENTRAÎNEMENT · parties illimitées'):tr('UNTRACKED · storage unavailable','NON CLASSÉ · stockage indisponible');
+ paintCountdown(t);
+ const key=[mode,exp,language,j.date,j.streak,j.bestRank,j.history.length].join(':');
+ if(key===journalKey)return;journalKey=key;
+ $('journalStreak').textContent='🔥 '+ni(j.streak)+' '+tr(j.streak===1?'day streak':'day streak',j.streak===1?'jour de suite':'jours de suite');
+ $('journalBest').textContent=tr('Best rank ','Meilleur rang ')+(j.bestRank?'#'+j.bestRank:'—');
+ $('journalHistory').replaceChildren(...(j.history.length?j.history.map(r=>elem('li',r.date+' · #'+r.rank+'/6 · '+pct(r.net))):[elem('li',tr('No recorded runs in this mode.','Aucune partie enregistrée dans ce mode.'))]));
+}
+function rivalEntries(){
+ const rows=P.rivalConfigs(inGauntlet()?'R4':day,benchmarkRecords),modern=P.rivalConfigs('R4',benchmarkRecords);
+ return rows.map((row,i)=>{
+  if(isR4()||benchmarkRecords[i].status==='verified')return row;
+  return {...row,label:modern[i].label+' · '+tr('Legacy','Archive'),squad:{...row.squad,name:modern[i].label}};
+ });
+}
+function scoreFor(curve,bench,others){return (isR4()?RogueGrade.grade:RogueGrade.legacy)({net:curve.net,benchmarkNet:bench.net,maxDD:curve.maxDD,costs:curve.costs,trades:curve.trades,rivals:others});}
+function challengeLabel(){return challengerNickname||tr('A challenger','Un adversaire');}
+function challengerStats(){
+ if(!challengerPlan)return null;
+ if(!challengeMemo||challengeMemo.plan!==challengerPlan||challengeMemo.day!==day.id||challengeMemo.exp!==exp){
+  const rooms=P.markets(E,day,exp),opts=P.options(day),play=config=>L.replay(E,rooms,P.planFor(config,day),opts);
+  const result=play(challengerPlan),reference=L.replay(E,rooms,[{weight:1,decide:()=>1}],opts);
+  const rivals=rivalEntries().map(play).map(x=>x.net);
+  challengeMemo={plan:challengerPlan,day:day.id,exp,result,ranking:L.rank(result.net,rivals),grade:scoreFor(result,reference,rivals)};
+ }
+ return challengeMemo;
+}
+function drawChallenge(){
+ const panel=$('challengePreview');panel.hidden=!challengerPlan||inGauntlet();
+ const h=$('loadTitle'),intro=$('loadIntro');
+ if(inGauntlet()){h.textContent=tr('Survive the Gauntlet.','Survis au Gauntlet.');intro.textContent=tr('10 escalating floors. Sudden-death liquidation. Dynamic slippage. Three margin calls and your campaign is wiped.','10 étages de plus en plus durs. Liquidation immédiate. Surcoût d’exécution variable. Trois appels de marge et la campagne repart de zéro.');return;}
+ if(!challengerPlan){h.textContent=w('headline');intro.textContent=w('loadIntro');return;}
+ const q=challengerStats(),nav=q.result.equity,total=nav.length-1,axis=RogueScale.scale(Math.min(...nav)-1,Math.max(...nav)-1);
+ const x=t=>8+624*t/total,y=n=>91-82*(n-1-axis.min)/(axis.max-axis.min);
+ h.textContent=tr('Beat the ghost.','Bats le fantôme.');
+ intro.textContent=challengeLabel()+' '+tr('scored ','a fait ')+pct(q.result.net)+' ('+q.ranking.rank+'/6) '+tr('on this seed.','sur cette graine.');
+ $('challengeHeadline').textContent=tr('CHALLENGER EQUITY','COURBE DU FANTÔME');
+ $('challengeMeta').textContent=gradePercent(q.grade.score)+' · '+gradeLabel(q.grade)+' · '+tr('Challenge practice. Strategy revealed after your run.','Défi non classé. Stratégie révélée après ta partie.');
+ $('challengeChart').querySelector('.challenge-guide').setAttribute('d','M8 '+y(1)+'H632');
+ $('challengeChart').querySelector('.challenge-path').setAttribute('d',RogueScale.path(nav,total,total,y,x,120));
+}
+const contractCopy={
+ maker:['Zero Maker Rebate','Rebate maker zéro','0 bp increasing exposure; 70 bp on reductions and exits. A flip pays for its closing leg.','Entrées et hausses à 0 pb ; réductions et sorties à 70 pb. Un retournement paie sur la fermeture.'],
+ cooldown:['Cooldown Lock','Verrou de détention','A new position is locked for 10 bars. Room exits and liquidation can still close it.','Une nouvelle position est verrouillée 10 barres. La fin de salle et la liquidation peuvent toujours la fermer.'],
+ leverage:['Leveraged Mandate','Mandat à effet de levier','Targets ×1.5, capped at ±150%. Liquidation tightens by 3 percentage points.','Cible ×1,5, plafonnée à ±150 %. Le seuil de liquidation se resserre de 3 points.'],
+ hedge:['Tail Hedge Rebate','Protection de queue','Rebates 20% of market losses on a tick worse than −3%. Costs 15 bp of current NAV every 25 ticks.','Rembourse 20 % de la perte de marché sur un tick pire que −3 %. Coûte 15 pb du capital courant tous les 25 ticks.']
+};
+const contractLabel=id=>contractCopy[id]?tr(contractCopy[id][0],contractCopy[id][1]):'';
+const contractInfo=id=>contractCopy[id]?tr(contractCopy[id][2],contractCopy[id][3]):'';
+const floorHeading=f=>tr(f.name,f.fr||f.name);
+const isEndless=f=>f.level>10;
+const floorNumber=f=>isEndless(f)?tr('ENDLESS FLOOR ','ÉTAGE SANS FIN ')+ni(f.level):tr('FLOOR ','ÉTAGE ')+f.level+' / 10';
+function paintLives(count){
+ const bar=$('marginCalls');bar.hidden=!inGauntlet();if(bar.hidden)return;
+ const lives=count??campaign.snapshot().lives;
+ const label=tr('MARGIN CALLS LEFT','APPELS DE MARGE RESTANTS');
+ bar.dataset.lives=String(lives);
+ bar.replaceChildren(elem('span',label+':'),elem('strong',Array.from({length:3},(_,i)=>i<lives?'♥':'♡').join(' '),'hearts'));
+ bar.lastChild.setAttribute('aria-hidden','true');
+ bar.setAttribute('aria-label',label+': '+lives+'/3');
+}
+function ddLimit(f,contract){return f.limit-(contract==='leverage'?.03:0);}
+function hurdleCopy(f){
+ const h=f.hurdle,parts=[];
+ if(h.netAbove!==undefined&&h.netAbove!==null)parts.push(tr('Net return > ','Rendement net > ')+pct(h.netAbove));
+ if(h.buyHold)parts.push(tr('Beat buy & hold','Battre le buy & hold'));
+ if(h.beats)parts.push(h.beats===5?tr('Rank #1 solo (beat 5/5 rivals)','1re place sans ex æquo (battre 5/5 rivaux)'):tr('Beat at least ','Battre au moins ')+h.beats+'/5 '+tr('rivals','rivaux'));
+ if(h.calmarAbove!==undefined&&h.calmarAbove!==null)parts.push('Calmar > '+Number(h.calmarAbove).toLocaleString(language==='fr'?'fr-FR':'en-US',{minimumFractionDigits:1}));
+ return parts.join(' + ')+'. '+tr('Finish all ','Terminer les ')+ni(f.ticks)+' ticks.';
+}
+function hazardCopy(f,contract){
+ const parts=[f.bps+' '+tr('bp base friction','pb de frais de base'),tr('liquidation at ','liquidation à ')+pct(-ddLimit(f,contract))+' DD'];
+ if(f.slippage)parts.push(tr('high-volatility turnover rises to ','en forte volatilité, frais jusqu’à ')+f.slippage.peakBps+' '+tr('bp','pb'));
+ if(f.funding)parts.push(f.funding+' '+tr('bp per tick on short notional','pb par tick sur le notionnel vendeur'));
+ if(f.level===7)parts.push(tr('unannounced two-tick gaps (−12% to −18% combined)','sauts sans préavis sur deux ticks (−12 % à −18 % cumulés)'));
+ if(isEndless(f))parts.push(tr('escalating two-tick gaps','sauts sur deux ticks plus violents'));
+ if(f.level===8)parts.push(tr('high-noise mean reversion','retour à la moyenne très bruité'));
+ return parts.join(' · ');
+}
+function updateModeControls(){
+ const g=inGauntlet();
+ document.body.dataset.game=g?'gauntlet':'daily';
+ $('gameDaily').setAttribute('aria-pressed',String(!g));$('gameGauntlet').setAttribute('aria-pressed',String(g));
+ document.querySelectorAll('[data-daily-only]').forEach(n=>{n.hidden=g;});
+ $('gauntletPanel').hidden=!g;$('gauntletBlind').hidden=!g;
+}
+function drawBroker(id,state,show){
+ const panel=$(id);panel.hidden=!show;const deck=panel.querySelector('.broker-options');
+ if(!show){deck.replaceChildren();return;}
+ panel.querySelector('h2,h3').textContent=w('brokerTitle')+' · '+tr('Floor ','Étage ')+state.pending;
+ deck.replaceChildren(...state.offers.map((key,i)=>{
+  const card=elem('button',undefined,'tarot broker-card');card.type='button';
+  card.append(sigil(key,i),elem('strong',contractLabel(key)),elem('small',contractInfo(key)));tilt(card);
+  card.onclick=()=>{
+   campaign.choose(key);RogueSynth.unlock('click');leavePost();
+  };
+  return card;
+ }));
+}
+function drawFloor(){
+ const state=campaign.snapshot(),f=G.floor(state.selected),pending=state.pending===state.selected;
+ $('floorCounter').textContent=floorNumber(f);$('floorTitle').textContent=floorHeading(f);
+ $('floorHurdle').textContent=hurdleCopy(f);$('floorHazards').textContent=hazardCopy(f,state.contract);
+ const select=$('floorSelect');
+ const levels=[...new Set([...G.FLOORS.slice(0,state.unlocked).map(p=>p.level),...Array.from({length:Math.min(12,Math.max(0,state.unlocked-10))},(_,i)=>Math.max(11,state.unlocked-11)+i),state.selected])].sort((a,b)=>a-b);
+ select.replaceChildren(...levels.map(level=>{const p=G.floor(level);
+  const option=elem('option',p.level+' · '+floorHeading(p)+(p.level<=state.clears?' ✓':''));
+  option.value=String(p.level);return option;
+ }));
+ select.value=String(state.selected);
+ const slot=$('floorContract');slot.replaceChildren();
+ if(state.contract){const card=elem('div',undefined,'tarot equipped-contract');card.append(sigil(state.contract),elem('strong',contractLabel(state.contract)),elem('small',contractInfo(state.contract)));tilt(card);slot.append(card);}
+ else slot.append(elem('p',tr('None — Clear Floor 1 to draft','Aucun contrat : franchis l’étage 1 pour en choisir un.'),'note'));
+ $('campaignStatus').textContent=tr('Campaign seed ','Graine de campagne ')+state.seed+' · '+(state.available?tr('saved on this device','enregistrée sur cet appareil'):tr('session only: storage unavailable','session seulement : stockage indisponible'))+
+  (state.attempt?tr(' · Attempt ',' · Tentative ')+ni(state.attempt+1):'');
+ const button=$('strategy').querySelector('.primary');button.disabled=pending;
+ button.textContent=isEndless(f)?tr('Enter Endless floor ','Entrer à l’étage sans fin ')+ni(f.level):tr('Enter floor ','Entrer à l’étage ')+f.level;
+}
+function setGame(next){
+ if(phase!=='loadout'||!['daily','gauntlet'].includes(next)||next===gameMode)return;
+ gameMode=next;unselectCards();
+ const u=new URL(location.href);
+ if(inGauntlet())u.searchParams.set('mode','gauntlet');else u.searchParams.delete('mode');
+ history.replaceState(null,'',u.href);
+ drawLoad();renderMap();if(inGauntlet())resumeDraft();
+}
+$('gameDaily').onclick=()=>setGame('daily');$('gameGauntlet').onclick=()=>setGame('gauntlet');
+$('floorSelect').onchange=()=>{campaign.selectFloor(Number($('floorSelect').value));drawFloor();renderMap();};
+$('resetCampaign').onclick=()=>{$('resetGauntletDialog').returnValue='';$('resetGauntletDialog').showModal();};
+$('resetGauntletDialog').addEventListener('close',()=>{
+ if($('resetGauntletDialog').returnValue==='reset'){campaign.reset();drawFloor();renderMap();}
+});
+function setMode(mode){
+ if(phase!=='loadout')return;
+ if(exp!==mode){exp=mode;target=null;challengerPlan=null;challengerNickname='';challengeMemo=null;history.replaceState(null,'',location.href.split('#')[0]+(requested?'#'+day.id+(exp?':X':''):'') );}
+ drawLoad();
+}
+function setPhase(next){
+ phase=next;for(const k of ['loadout','arena','post'])$(k).hidden=k!==next;document.body.dataset.phase=next;
+ $('phase').textContent={loadout:tr('01 / LOADOUT','01 / PRÉPARATION'),arena:tr('02 / ARENA','02 / ARÈNE'),post:tr('03 / POST-MORTEM','03 / DÉBRIEF')}[next];
+ $('en').disabled=$('fr').disabled=next==='arena';
+ try{window.scrollTo({top:0,behavior:'instant'});}catch{window.scrollTo(0,0);}
+ const h=$({loadout:'loadTitle',arena:'arenaTitle',post:'postTitle'}[next]);h.tabIndex=-1;h.focus({preventScroll:true});
+}
+function labelize(){
+ document.documentElement.lang=language;document.title='Alpha Dungeon · Outtrade the Ghost';
+ document.querySelectorAll('[data-label]').forEach(n=>{n.textContent=w(n.dataset.label);});
+ document.querySelectorAll('[data-aria]').forEach(n=>n.setAttribute('aria-label',w(n.dataset.aria)));
+ $('trace').setAttribute('aria-label',tr('Live net equity: your run and the leading preset','Capital net en direct : ta partie et le meilleur preset'));
+ $('expression').setAttribute('aria-label',w('oneLine'));
+ $('en').setAttribute('aria-pressed',String(language==='en'));$('fr').setAttribute('aria-pressed',String(language==='fr'));
+ $('phase').textContent={loadout:tr('01 / LOADOUT','01 / PRÉPARATION'),arena:tr('02 / ARENA','02 / ARÈNE'),post:tr('03 / POST-MORTEM','03 / DÉBRIEF')}[phase];
+ mountForge();drawLoad();renderMap();
+ $('sfx').textContent=RogueSynth.enabled()?'SFX ON':'SFX OFF';
+ $('sfx').setAttribute('aria-pressed',String(RogueSynth.enabled()));
+ if(draftOnly)renderDraft();else if(phase==='post'&&report){drawPost();renderCard();}
+ if($('inspect').open)drawInspect();
+}
+function mountForge(){
+ RogueForge.mount($('forgeEditor'),{lang:language,squad:equipped,onSave:s=>{
+  equipped=s;unselectCards();$('expression').value='';$('loadError').textContent='';drawLoad();$('forge').open=false;
+  $('strategy').querySelector('button').focus();
+ },onError:msg=>{$('loadError').textContent=msg;}});
+}
+function disclosureText(){
+ if(isR4()||!protocol.summary.allVerified)return tr(
+  'Five hand-authored reference rivals on the same synthetic market. No model claims.',
+  'Cinq rivaux de référence écrits à la main sur le même marché synthétique. Pas de résultats attribués à des modèles.'
+ );
+ return tr('Archived, verified captures. See each receipt.','Captures historiques vérifiées : voir chaque reçu.');
+}
+function drawLoad(){
+ if(!inGauntlet())refreshDay();updateModeControls();$('expression').placeholder=P.placeholder(inGauntlet()?'R4':day);
+ if(inGauntlet()){drawFloor();}else{const run=$('strategy').querySelector('.primary');run.disabled=false;run.textContent=w('run');drawJournal();}
+ drawChallenge();showRule();
+ $('loadout').querySelector('[data-label="disclaimer"]').textContent=disclosureText();
+ $('loadout').querySelector('[data-label="simBody"]').textContent=inGauntlet()?tr(
+  'Seeded synthetic prices combine drift, noise and shocks. Rules use known prices and current position state. Before each floor, check its own execution costs and hard drawdown stop. This is not a forecast or live trading.',
+  'Les prix synthétiques combinent tendance, bruit et chocs. Les règles utilisent les prix déjà connus et l’état de la position. Chaque étage affiche ses frais et son seuil de liquidation. Ce n’est ni une prévision ni du trading réel.'
+ ):w('simBody');
+ $('dayStamp').textContent=day.date+' UTC';
+ $('modeDaily').setAttribute('aria-pressed',String(!exp));$('modeExp').setAttribute('aria-pressed',String(exp));
+ $('activeBuild').textContent=equipped?tr('Equipped: ','Équipée : ')+equipped.name+tr(' · typing a rule overrides it.',' · une ligne saisie est prioritaire.'):tr('Paste a rule, choose a card, or leave blank for cash.','Colle une règle, choisis une carte ou laisse vide pour rester en liquidités.');
+ if(!inGauntlet()&&target!==null)$('activeBuild').textContent+=' '+tr('Link target: ','Score du lien : ')+pct(target/10000)+'.';
+ if(!inGauntlet()&&challengerPlan)$('activeBuild').textContent+=' '+tr('Exact challenger ghost loaded.','Fantôme exact chargé.');
+ const box=$('equippedDeck');box.hidden=!equipped;box.replaceChildren();
+ if(equipped)for(const [i,s] of equipped.sleeves.entries()){
+  const card=elem('div',undefined,'tarot'),x=elem('b',tr('Sleeve ','Chevalier ')+(i+1)+' · '+pct(s.weight,false));card.append(sigil(JSON.stringify(s)),x);box.append(card);tilt(card);
+ }
+}
+$('modeDaily').onclick=()=>{setMode(false);renderMap();};
+$('modeExp').onclick=()=>{setMode(true);renderMap();};
+$('en').onclick=()=>setLanguage('en');$('fr').onclick=()=>setLanguage('fr');
+function setLanguage(l){
+ if(phase==='arena')return;language=l;try{localStorage.setItem('alpha.r2.lang',l);}catch{}
+ clearCard();labelize();
+}
+$('sfx').onclick=()=>{
+ const enabled=!RogueSynth.enabled();RogueSynth.setEnabled(enabled);
+ if(enabled)RogueSynth.unlock('click');
+ $('sfx').textContent=enabled?'SFX ON':'SFX OFF';$('sfx').setAttribute('aria-pressed',String(enabled));
+};
+$('expression').maxLength=RogueRule.LIMIT;
+$('expression').onpaste=e=>{
+ const x=e.clipboardData?.getData('text')?.trim()||'';
+ if(/[\r\n\u2028\u2029]/.test(x)||x.length>RogueRule.LIMIT){e.preventDefault();$('loadError').textContent=tr('Paste a single line of up to 480 characters.','Colle une ligne de 480 caractères maximum.');}
+};
+$('expression').oninput=()=>{unselectCards();$('loadError').textContent='';showRule();};
+$('strategy').onsubmit=e=>{e.preventDefault();fire();};
+document.querySelectorAll('[data-quick]').forEach(b=>b.onclick=()=>pickCard(b));
+document.querySelectorAll('[data-insert]').forEach(b=>b.onclick=()=>{
+ const el=$('expression'),token=b.dataset.insert;
+ let start=el.selectionStart??el.value.length,end=el.selectionEnd??start;
+ if(start===end&&ruleError?.code==='NAME'&&token[0]!==' '){
+  const at=ruleError.index,m=/^[a-zA-Z_][a-zA-Z_0-9]*/.exec(el.value.slice(at));
+  if(m){start=at;end=at+m[0].length;}
+ }
+ if(el.value.length-end+start+token.length>RogueRule.LIMIT)return;
+ el.setRangeText(token,start,end,'end');el.focus();el.dispatchEvent(new Event('input',{bubbles:true}));
+});
+function choose(){
+ if(activeCard)return activeCard;
+ const line=$('expression').value.trim();
+ return line?{kind:'line',line}:equipped?{kind:'forge',squad:equipped}:{kind:'line',line:'0'};
+}
+function fire(){
+ if(phase!=='loadout')return;
+ if(inGauntlet()){fireGauntlet();return;}
+ refreshDay();
+ if(!showRule()){$('expression').focus();return;}
+ RogueSynth.unlock('click');$('loadError').textContent='';
+ try{
+  const config=choose(),plan=P.planFor(config,day),rooms=P.markets(E,day,exp),opts=P.options(day);
+  const player=L.replay(E,rooms,plan,opts);player.feeBps=30;
+  const ais=rivalEntries().map(rival=>({s:rival.squad,label:rival.label,result:L.replay(E,rooms,P.planFor(rival,day),opts)}));
+  const reference=L.replay(E,rooms,[{weight:1,decide:()=>1}],opts);
+  const rivals=ais.map(x=>x.result.net),ranking=L.rank(player.net,rivals);
+  const grade=scoreFor(player,reference,rivals);
+  const top=ais.slice().sort((a,b)=>b.result.net-a.result.net)[0];
+  const challenger=challengerStats(),ghost=challenger?{label:challengeLabel(),result:challenger.result}:top;
+  let at6=null;
+  if(player.net<0){at6=L.replay(E,rooms,plan,{...opts,feeBps:6});at6.feeBps=6;}
+  const crashIndex=rooms.findIndex(r=>r.id==='crash');
+  const crash=!exp||crashIndex<0?null:{occurred:true,survived:player.roomStats[crashIndex].survived,maxDD:player.roomStats[crashIndex].maxDD};
+  const facts=RogueBadges.analyze({player,ais,at6,crash,comparison:reference});
+  report={player,ais,reference,grade,rooms:rooms.map(x=>x.id),ranking,top,ghost,config,challenger:!!challengerPlan,
+   badge:facts.primary||{id:'runner',name:'DUNGEON RUNNER',explain:'Completed the simulated run.'},badges:facts.badges,tag:day.id+(exp?':X':''),target};
+  const now=utcNow();
+  report.mode=journal.record({date:day.date,seed:report.tag,exp,config,rank:ranking.rank,net:player.net,maxDD:player.maxDD,fees:player.costs,grade},
+    {now,eligible:rankedEligible()});
+  report.streak=journal.snapshot(now,exp).streak;
+  report.challengerPlan=challengerPlan;report.challengerNickname=challengerNickname;
+  if(speed===0)speed=1;
+  animate(report);
+ }catch(e){$('loadError').textContent=tr(e.message,'Impossible de lancer : '+e.message);$('expression').focus();}
+}
+function padStopped(run,count){
+ if(run.equity.length>=count)return run;
+ const pad=(series,fill)=>[...series,...Array(count-series.length).fill(fill)];
+ return {...run,equity:pad(run.equity,run.equity.at(-1)),gross:pad(run.gross,run.gross.at(-1)),feesByBar:pad(run.feesByBar,0)};
+}
+function fireGauntlet(){
+ const state=campaign.snapshot(),profile=G.floor(state.selected);
+ if(state.pending===state.selected)return;
+ if(!showRule()){$('expression').focus();return;}
+ RogueSynth.unlock('click');$('loadError').textContent='';
+ try{
+  const config=choose(),rooms=G.markets(E,profile.level,state.seed,state.attempt),opts={E,profile,rooms};
+  const policy='R4',play=(plan,contract=null)=>RogueGauntletLedger.run({...opts,plan,contract});
+  const player=play(P.planFor(config,policy),state.contract);
+  const reference=play([{weight:1,decide:()=>1}]);
+  const ais=P.rivalConfigs(policy,benchmarkRecords).map(r=>({label:r.label,s:r.squad,result:play(P.planFor(r,policy))}));
+  const rivals=ais.map(x=>x.result.net),ranking=L.rank(player.net,rivals),top=ais.slice().sort((a,b)=>b.result.net-a.result.net)[0];
+  const verdict=G.verdict(profile,{player,benchmark:reference,rivals:ais.map(x=>x.result)});
+  const grade=player.liquidationTick?{score:.1,tier:'larperking'}:RogueGrade.grade({net:player.net,benchmarkNet:reference.net,maxDD:player.maxDD,costs:player.costs,trades:player.trades,rivals});
+  const count=player.equity.length;
+  report={player,ais:ais.map(a=>({...a,result:padStopped(a.result,count)})),reference:padStopped(reference,count),grade,ranking,top,ghost:{label:top.label,result:padStopped(top.result,count)},config,
+   rooms:rooms.map(x=>x.id),mode:'gauntlet',tag:'G1-F'+profile.level,gauntlet:{profile,verdict,contract:state.contract,seed:state.seed,attemptId:state.attemptId,plannedTicks:profile.ticks,startLives:state.lives},
+   badge:{id:'gauntlet',name:player.liquidationTick?tr('LIQUIDATED','LIQUIDÉ'):verdict.cleared?tr('FLOOR CLEARED','ÉTAGE FRANCHI'):tr('HURDLE MISSED','CONDITION NON ATTEINTE'),explain:''},badges:[]};
+  if(speed===0)speed=1;
+  animate(report);
+ }catch(e){$('loadError').textContent=tr('Cannot start the floor: ','Impossible de lancer l’étage : ')+e.message;$('expression').focus();}
+}
+function hashText(value){let h=2166136261;for(const c of value)h=Math.imul(h^c.charCodeAt(0),16777619)>>>0;return h;}
+const glyphs=[
+ ['M7 25l9-10 9 10M7 18l9-10 9 10M10 28h12'],
+ ['M7 6h18M7 26h18M9 6c0 12 14 8 14 20M23 6c0 12-14 8-14 20'],
+ ['M18 3L7 18h8l-1 11 11-16h-9z'],
+ ['M16 3l12 13-12 13L4 16zM16 8l7 8-7 8-7-8z'],
+ ['M4 20h6l4-13 4 22 4-15h6']
+];
+function logicGlyph(value){
+ const counts=[/return|sma|ema/g,/rsi|revert/g,/volatility|breakout/g,/peak_dd|trade_pnl|\bdd\b/g,/bars_in_trade|pos|cash/g]
+   .map(expr=>(value.match(expr)||[]).length);
+ const high=Math.max(...counts);return high?counts.indexOf(high):hashText(value)%glyphs.length;
+}
+function sigil(value,kind){
+ const holder=elem('span',undefined,'sigil'),svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+ svg.setAttribute('viewBox','0 0 32 32');svg.setAttribute('aria-hidden','true');
+ const path=document.createElementNS(svg.namespaceURI,'path');path.setAttribute('d',glyphs[kind??logicGlyph(value)][0]);path.setAttribute('fill','none');path.setAttribute('stroke','currentColor');path.setAttribute('stroke-width','2');path.setAttribute('stroke-linecap','round');path.setAttribute('stroke-linejoin','round');svg.append(path);
+ const pip=document.createElementNS(svg.namespaceURI,'circle');pip.setAttribute('cx',String(5+11*(hashText(value)%3)));pip.setAttribute('cy','29');pip.setAttribute('r','1');pip.setAttribute('fill','currentColor');pip.setAttribute('opacity','.65');svg.append(pip);
+ holder.append(svg);return holder;
+}
+function tilt(card){
+ if(matchMedia('(prefers-reduced-motion: reduce)').matches||!matchMedia('(hover:hover) and (pointer:fine)').matches)return;
+ card.onpointerenter=()=>RogueSynth.play('hover');
+ card.onpointermove=e=>{const b=card.getBoundingClientRect(),x=Math.max(0,Math.min(1,(e.clientX-b.left)/b.width)),y=Math.max(0,Math.min(1,(e.clientY-b.top)/b.height));Object.entries({'--rx':(5-10*y)+'deg','--ry':(10*x-5)+'deg','--fx':100*x+'%','--fy':100*y+'%'}).forEach(([k,v])=>card.style.setProperty(k,v));};
+ card.onpointerleave=()=>['--rx','--ry','--fx','--fy'].forEach(k=>card.style.removeProperty(k));
+}
+document.querySelectorAll('[data-quick]').forEach((el,i)=>{el.prepend(sigil(el.dataset.quick,i));tilt(el);});
+const roomsTitle=[
+ ['Whispering Bull','Taureau silencieux'],['Liquidity Abyss','Abysse de liquidité'],['The Chopping Block','Le Couperet'],['Final Rug Boss','Boss de la chute']
+];
+let reached=-1,completed=0;
+function renderMap(){
+ const map=$('dungeonMap');
+ map.dataset.mode=gameMode;
+ if(inGauntlet()){
+  const snap=campaign.snapshot();
+  map.setAttribute('aria-label',tr('Gauntlet floor progression','Progression Gauntlet'));
+  const g=phase==='loadout'?null:report?.gauntlet,level=g?.profile.level??(draftOnly?snap.pending:snap.selected);
+  const wipe=g?.receipt?.wiped,failed=phase==='post'&&!!report?.player.liquidationTick;
+  const maxLevel=wipe?level:snap.unlocked;
+  paintLives(g?.receipt?.lives??g?.startLives??snap.lives);
+  const begin=level>10?Math.max(1,level-7):1;
+  map.replaceChildren(...Array.from({length:10},(_,i)=>{const f=G.floor(begin+i);
+   const clear=!wipe&&f.level<=snap.clears;
+   const n=elem('div',undefined,'map-node');n.dataset.nodeState=f.level===level?(failed?'cracked':clear?'clear':'active'):
+    clear?'clear':f.level>maxLevel?'fog':'archived';
+   n.textContent=String(f.level).padStart(2,'0');n.title=floorHeading(f);n.setAttribute('aria-label',floorNumber(f)+' · '+floorHeading(f)+' · '+n.dataset.nodeState);
+   return n;
+  }));
+  return;
+ }
+ paintLives();
+ map.setAttribute('aria-label',tr('Dungeon map','Carte du donjon'));
+ const max=exp?4:1;
+ map.replaceChildren(...roomsTitle.map(([en,fr],i)=>{
+  let state='fog',label=i<max?tr('Shrouded','Voilé'):'—';
+  if(i<max&&phase!=='loadout'&&i<=reached){
+   state=i<completed?(report.player.roomStats[i].maxDD>.15||!report.player.roomStats[i].survived?'cracked':'clear'):'active';
+   label=exp?(isR4()&&phase!=='post'?tr('Room ','Salle ')+(i+1):tr(en,fr)):tr('Daily','Daily');
+  }
+  const n=elem('div',undefined,'map-node');n.dataset.nodeState=state;
+  n.append(elem('b',['I','II','III','IV'][i]),elem('span',label));
+  n.setAttribute('aria-label',label+' · '+tr({fog:'hidden',active:'active',clear:'cleared',cracked:'drawdown hit'}[state],{fog:'masqué',active:'actif',clear:'terminé',cracked:'drawdown subi'}[state]));
+  return n;
+ }));
+}
+function paintSpeed(){document.querySelectorAll('[data-speed]').forEach(b=>b.setAttribute('aria-pressed',String(Number(b.dataset.speed)===speed)));}
+document.querySelectorAll('[data-speed]').forEach(b=>b.onclick=()=>{speed=Number(b.dataset.speed);paintSpeed();RogueSynth.play('click');});
+function makeRivals(ais){
+ const deck=$('rivalDeck');deck.replaceChildren();
+ const label=elem('h2',tr('Rival deck','Deck adverse'),'sr-only');deck.append(label);
+ return ais.map(({s,label,result},i)=>{
+
+  const card=elem('article',undefined,'rival-card tarot'),sig=sigil(JSON.stringify(s.sleeves)),name=elem('span',label,'rival-name'),net=elem('strong',pct(0),'rival-value'),st=elem('span','','sr-only');
+  card.append(sig,name,net,st);card.dataset.stamp='';card.style.setProperty('--foil',['#00e5ff','#bfa5ff','#ffb000','#ff6c91','#00ff9d'][i]);deck.append(card);tilt(card);
+  return {card,net,st,result,peak:1,stamp:''};
+ });
+}
+const tierText={
+ larperking:['Larperking','Larperking'],benchwarmer:['Benchwarmer','Sur le banc'],rookie:['Desk Rookie','Apprenti du desk'],survivor:['Tape Survivor','Survivant du marché'],
+ profitable:['Profitable','Rentable'],desk:['Desk Quant','Quant de desk'],jane:['Jane Street Quant','Jane Street Quant'],legend:['Dungeon Legend','Légende du donjon']
+};
+function gradeLabel(grade){return tr(...tierText[grade.tier]);}
+function gradePercent(score){
+ return new Intl.NumberFormat(language==='fr'?'fr-FR':'en-US',{style:'percent',maximumFractionDigits:1}).format(score/100);
+}
+function displayGrade(grade,ruined=false){
+ const panel=$('gradePanel'),meter=$('gradeMeter');
+ panel.dataset.tier=grade.tier;
+ const label=ruined?tr('Ruin','Ruine'):gradeLabel(grade);
+ $('gradeTier').textContent=label;
+ $('gradeValue').textContent=gradePercent(grade.score);
+ $('grade60').textContent=gradePercent(60)+' · '+tr(...tierText.profitable);
+ $('grade60').previousElementSibling.textContent=gradePercent(.1)+' · '+tr('Ruin','Ruine');
+ $('grade60').nextElementSibling.textContent=gradePercent(80)+' · Jane Street Quant';
+ meter.value=grade.score;meter.setAttribute('aria-valuetext',gradePercent(grade.score)+' · '+label);
+}
+
+const axisInt={en:new Intl.NumberFormat('en-US'),fr:new Intl.NumberFormat('fr-FR')};
+function axisPercent(n){
+ const locale=language==='fr'?'fr-FR':'en-US';
+ return Math.abs(n)>=10?new Intl.NumberFormat(locale,{notation:'compact',maximumFractionDigits:1,signDisplay:'exceptZero'}).format(n*100)+'%':
+  new Intl.NumberFormat(locale,{style:'percent',maximumFractionDigits:2,signDisplay:'exceptZero'}).format(n);
+}
+const svgNS='http://www.w3.org/2000/svg';
+function svgNode(tag,attrs,text){
+ const node=document.createElementNS(svgNS,tag);
+ for(const [k,v] of Object.entries(attrs))node.setAttribute(k,v);
+ if(text!==undefined)node.textContent=text;
+ return node;
+}
+function makePlot(svg){
+ const axis=svg.querySelector('.plot-axis'),p=svg.querySelector('.player'),g=svg.querySelector('.ghost'),b=svg.querySelector('.bench'),area=svg.querySelector('.equity-area');
+ let key='';
+ return {
+  paint(curves,tick,total,min,max){
+   const width=Math.max(200,svg.clientWidth),height=Math.max(150,svg.clientHeight);
+   const domain=RogueScale.scale(min-1,max-1),left=width<420?55:65,right=width-13,top=13,bottom=height-25;
+   const x=i=>left+(right-left)*i/total;
+   const y=nav=>bottom-(bottom-top)*(nav-1-domain.min)/(domain.max-domain.min);
+   const next=[width,height,total,domain.min,domain.max,domain.step,language].join(':');
+   if(next!==key){
+    key=next;svg.setAttribute('viewBox','0 0 '+width+' '+height);
+    const nodes=[];
+    for(const mark of domain.ticks){
+     const py=y(1+mark),zero=mark===0;
+     nodes.push(svgNode('line',{x1:left,y1:py,x2:right,y2:py,class:zero?'plot-zero':''}),
+       svgNode('text',{x:left-6,y:py+3,'text-anchor':'end',class:zero?'plot-zero-text':''},axisPercent(mark)));
+    }
+    const marks=width<420?[0,.5,1]:[0,.25,.5,.75,1];
+    marks.forEach((unit,i)=>{
+     const n=Math.round(total*unit),px=x(n);
+     nodes.push(svgNode('line',{x1:px,y1:top,x2:px,y2:bottom}),
+       svgNode('text',{x:px,y:height-7,'text-anchor':i===0?'start':i===marks.length-1?'end':'middle'},axisInt[language].format(n)));
+    });
+    axis.replaceChildren(...nodes);
+   }
+   for(const [node,nav] of [[p,curves[0]],[b,curves[1]],[g,curves[2]]])node.setAttribute('d',RogueScale.path(nav,tick,total,y,x));
+   area.setAttribute('d',tick?p.getAttribute('d')+'L'+x(tick)+' '+y(1)+'L'+x(0)+' '+y(1)+'Z':'');
+   return {x,y,width,height,top,bottom};
+  }
+ };
+}
+const arenaPlot=makePlot($('trace')),postPlot=makePlot($('postChart'));
+let chartReport=null,chartGeometry=null;
+function chartCursor(){
+ if(phase!=='post'||!chartGeometry||!chartReport)return;
+ const i=Number($('chartRange').value),r=chartReport,nav=[r.player.equity[i],r.reference.equity[i],r.ghost.result.equity[i]];
+ const {x,y,top,bottom}=chartGeometry;
+ const bx=x(i),cursor=$('postChart').querySelector('.plot-cursor');
+ for(const [k,v] of Object.entries({x1:bx,x2:bx,y1:top,y2:bottom}))cursor.setAttribute(k,v);
+ for(const [j,key] of ['player','bench','ghost'].entries()){
+  const dot=$('postChart').querySelector('.'+key+'-dot');dot.setAttribute('cx',bx);dot.setAttribute('cy',y(nav[j]));
+ }
+ $('chartTick').textContent=ni(i)+' / '+ni(r.player.equity.length-1);
+ $('chartRange').setAttribute('aria-valuetext',tr('Tick ','Tick ')+ni(i));
+ for(const [j,k] of ['chartPlayer','chartBench','chartGhost'].entries())$(k).textContent=pct(nav[j]-1);
+}
+function renderPostChart(r){
+ if(phase!=='post')return;
+ const curves=[r.player.equity,r.reference.equity,r.ghost.result.equity],total=curves[0].length-1;
+ if(chartReport!==r){chartReport=r;$('chartRange').max=total;$('chartRange').value=total;}
+ const min=Math.min(1,...curves[0],...curves[1],...curves[2]),max=Math.max(1,...curves[0],...curves[1],...curves[2]);
+ chartGeometry=postPlot.paint(curves,total,total,min,max);
+ $('chartGhostLabel').textContent=tr('Ghost: ','Fantôme : ')+(r.challenger?tr('Challenger','Adversaire'):r.ghost.label);
+ chartCursor();
+}
+$('chartRange').oninput=chartCursor;
+if(typeof ResizeObserver==='function')new ResizeObserver(()=>{if(phase==='post'&&report)renderPostChart(report);}).observe($('postChart'));
+function animate(r){
+ const id=++runId,total=r.player.equity.length-1,g=r.gauntlet,planned=g?.plannedTicks??total;
+ const duration=g?Math.max(100,Math.round((planned<=252?5100:planned<=504?7400:planned<=756?9500:11500)*total/planned)):(exp?11000:4000);
+ const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+ let frameTime=performance.now(),virtual=0,last=0,peak=1,crossed10=false,crossed20=false,hideCue=0,scene=-1,paid=0,feeAnim=null,shake=null,above=false,low=1,high=1;
+ const pl=r.player.equity,gh=r.ghost.result.equity,bh=r.reference.equity,ai=r.ais.map(x=>x.result.equity);
+ const rival=makeRivals(r.ais),laser=$('liquidationLaser'),stamp=$('liquidationStamp');
+ laser.setAttribute('visibility','hidden');stamp.hidden=true;$('combat').removeAttribute('data-liquidated');
+ reached=0;completed=0;
+ $('combatEvent').textContent='';$('progressBar').style.width='0%';
+ for(const key of ['playerLine','ghostLine','benchLine'])$(key).setAttribute('d','');
+ $('particles').replaceChildren();$('playerSpark').setAttribute('visibility','hidden');
+ $('ghostName').textContent=tr('Ghost: ','Fantôme : ')+r.ghost.label;
+ setPhase('arena');paintSpeed();renderMap();
+ function hit(now){
+  if(speed===0)return;
+  RogueSynth.play('hit');if(reduced)return;
+  const combat=$('combat');
+  if(shake)shake.cancel();
+  /* Movement on the arena body only, not the HUD or controls. */
+  shake=combat.animate([{transform:'translateX(0)'},{transform:'translateX(-4px)'},{transform:'translateX(4px)'},{transform:'translateX(-2px)'},{transform:'translateX(0)'}],{duration:150,easing:'ease-out'});
+  combat.dataset.impact='true';hideCue=now+310;
+ }
+ function particle(klass,text,x,y,i=0){
+  if(reduced||speed===0)return;
+  const deck=$('particles');if(deck.childElementCount>=144)deck.firstElementChild.remove();
+  const el=elem('span',text,klass);el.setAttribute('aria-hidden','true');
+  Object.entries({'--x':x+'%','--y':y+'%','--dx':(klass==='spark'?((i%7)-3)*8:((i%5)-2)*9)+'px','--dy':(-18-(i%4)*8)+'px','--spark-color':i%2?'#00ff9d':'#00e5ff'}).forEach(([k,v])=>el.style.setProperty(k,v));
+  el.addEventListener('animationend',()=>el.remove(),{once:true});deck.append(el);
+ }
+ function frame(now){
+  if(id!==runId)return;
+  const near=L.closeRace(last,planned,pl[last],gh[last]);
+  virtual+=Math.min(50,Math.max(0,now-frameTime))*Math.max(1,speed)*(near?.5:1);frameTime=now;
+  const fraction=reduced||speed===0?1:Math.min(1,virtual/duration),tick=Math.min(total,Math.floor(total*fraction)),current=r.player.endpoints.findIndex(e=>tick<=e);
+  if(current!==scene){
+   const old=scene;scene=current;reached=current;completed=current;$('combat').dataset.scene=String(current);
+   $('arenaRoom').textContent=g?floorNumber(g.profile)+' · '+tr('ROOM ','SALLE ')+(current+1)+'/'+r.rooms.length+' · '+tr('LIQUIDATION AT ','LIQUIDATION À ')+pct(-ddLimit(g.profile,g.contract)):
+    tr('ROOM ','SALLE ')+(current+1)+' / '+r.rooms.length+' · '+(exp&&!isR4()?tr(...roomsTitle[current]):tr('REGIME CLASSIFIED','RÉGIME MASQUÉ'));
+   renderMap();if(speed!==0&&old>=0&&r.player.roomStats[old]?.survived)RogueSynth.play('clear');
+  }
+  $('tick').textContent=ni(tick)+' / '+ni(planned);$('liveNet').textContent=pct(pl[tick]-1);
+  const rk=L.rank(pl[tick]-1,ai.map(x=>x[tick]-1));$('liveRank').textContent=rk.rank+' / '+rk.total+(rk.tied?' ≈':'');
+  for(let i=last+1;i<=tick;i++){low=Math.min(low,pl[i],gh[i],bh[i]);high=Math.max(high,pl[i],gh[i],bh[i]);}
+  const stopNAV=g?r.player.laser[tick]:null;
+  const geom=arenaPlot.paint([pl,bh,gh],tick,planned,stopNAV===null?low:Math.min(low,stopNAV),high),ox=geom.x,oy=geom.y;
+  if(stopNAV!==null){
+   const ly=oy(stopNAV);laser.setAttribute('visibility','visible');
+   for(const [k,v] of Object.entries({x1:ox(0),x2:ox(planned),y1:ly,y2:ly}))laser.setAttribute(k,v);
+  }
+  $('combat').dataset.under=String(pl[tick]<gh[tick]);const spark=$('playerSpark');spark.removeAttribute('visibility');spark.setAttribute('cx',ox(tick));spark.setAttribute('cy',oy(pl[tick]));
+  let hits=false,feeEvents=0,overtakes=0;
+  if(tick>last){
+   const c=$('combat').getBoundingClientRect(),plot=$('trace').getBoundingClientRect();
+   const coord=i=>[(plot.left-c.left+plot.width*ox(i)/geom.width)/c.width*100,(plot.top-c.top+plot.height*oy(pl[i])/geom.height)/c.height*100];
+   for(let i=last+1;i<=tick;i++){
+    peak=Math.max(peak,pl[i]);const d=1-pl[i]/peak,jump=pl[i-1]>0?1-pl[i]/pl[i-1]:0;
+    if(jump>.025||!crossed10&&d>=.10||!crossed20&&d>=.20){hits=true;crossed10=d>=.10||crossed10;crossed20=d>=.20||crossed20;}
+    const f=r.player.feesByBar[i]||0;paid+=f;
+    if(f>0){feeEvents++;const [x,y]=coord(i),amt=f*10000;particle('fee-float',amt<.01?'−<0.01 bp':'−'+amt.toFixed(2)+' bp',x,y,i);}
+    const nowAbove=pl[i]>gh[i]+1e-10;if(nowAbove&&!above){
+     overtakes++;if(overtakes===1){const [x,y]=coord(i);for(let j=0;j<7;j++)particle('spark','',x,y,j);}
+    }
+    above=nowAbove;
+    rival.forEach(entry=>{
+     const x=entry.result.equity[i];entry.peak=Math.max(entry.peak,x);
+     const stamp=entry.result.liquidationTick&&i>=entry.result.liquidationTick?'LIQUIDATED':L.rivalStamp(x,entry.peak,entry.result.gross[i],entry.stamp);
+     if(stamp!==entry.stamp){entry.stamp=stamp;entry.card.dataset.stamp=stamp;entry.st.textContent=stamp;}
+    });
+   }
+   rival.forEach(entry=>{entry.net.textContent=pct(entry.result.equity[tick]-1);});
+   if(hits&&speed!==0){$('combatEvent').textContent=tr('DRAWDOWN HIT','CHOC DE DRAWDOWN');hideCue=now+310;}
+   else if(overtakes&&speed!==0){$('combatEvent').textContent=tr('GHOST OVERTAKEN','FANTÔME DÉPASSÉ');hideCue=now+390;RogueSynth.play('overtake');}
+   else if(feeEvents&&speed!==0)RogueSynth.play('fee');
+   if(hits)hit(now);
+   if(feeEvents&&!reduced&&speed!==0){if(feeAnim)feeAnim.cancel();feeAnim=$('liveFee').animate([{opacity:1},{opacity:.57},{opacity:1}],{duration:190});}
+  }
+  const feeRule=g?(g.contract==='maker'?tr('Maker split 0/70 bp','Barème maker 0/70 pb'):
+    g.profile.bps+' '+tr('bp base','pb de base')+(g.profile.slippage?tr(' · high-vol surcharge',' · surcoût en forte volatilité'):'')):
+    tr('30 bps per unit of turnover','30 pb par unité de rotation');
+  $('liveFee').textContent=tr('Fees ','Frais ')+pct(-paid)+' · '+feeRule+(near&&fraction<1?tr(' · CLOSE RACE',' · COUDE À COUDE'):'');
+  if(now>hideCue){$('combatEvent').textContent='';$('combat').removeAttribute('data-impact');}
+  $('progressBar').style.width=(tick/planned*100)+'%';last=tick;
+  if(fraction<1){requestAnimationFrame(frame);return;}
+  if(g&&r.player.liquidationTick){
+   const recorded=campaign.record({level:g.profile.level,seed:g.seed,attemptId:g.attemptId,liquidated:true,liquidationTick:r.player.liquidationTick});
+   if(recorded.receipt?.attemptId===g.attemptId)g.receipt=recorded.receipt;
+   paintLives(g.receipt?.lives);
+   const terminal=r.player.liquidationTick;
+   $('combat').dataset.liquidated='true';
+   $('combatEvent').textContent='';stamp.textContent=tr('LIQUIDATED AT TICK ','LIQUIDÉ AU TICK ')+ni(terminal);stamp.hidden=false;
+   if(shake)shake.cancel();
+   if(!reduced)$('combat').animate([{transform:'translateX(0)'},{transform:'translateX(-7px)'},{transform:'translateX(6px)'},{transform:'translateX(-4px)'},{transform:'translateX(0)'}],{duration:270,easing:'ease-out'});
+   RogueSynth.play('liquidation');
+   setTimeout(finish,reduced?200:650);
+  }else finish();
+ }
+ function finish(){
+  if(id!==runId||phase!=='arena')return;
+  if(g&&g.verdict.cleared)campaign.record({level:g.profile.level,cleared:true,seed:g.seed,attemptId:g.attemptId});
+  reached=r.rooms.length-1;completed=r.rooms.length;setPhase('post');renderMap();drawPost();renderCard();
+  if(!r.player.liquidationTick)RogueSynth.play(g?(g.verdict.cleared?'win':'clear'):r.ranking.rank===1&&!r.ranking.tied?'win':'clear');
+ }
+ requestAnimationFrame(frame);
+}
+function tile(title,value,sub){
+ const el=elem('div',undefined,'metric');el.append(elem('span',title),elem('strong',value));if(sub)el.append(elem('small',sub));return el;
+}
+function drawInspect(){
+ const captures=!isR4()&&benchmarkRecords.some(row=>row.status==='verified');
+ const proof=$('providerProof');
+ if(proof){
+  proof.hidden=!captures;
+  $('prompt').textContent=captures?protocol.text:'';
+  $('promptHash').textContent=captures?'SHA-256: '+protocol.sha256:'';
+ }
+ $('inspectSquads').replaceChildren(...rivalEntries().map((entry,i)=>{
+  const panel=elem('article',undefined,'rank-row benchmark-entry'),detail=elem('details',undefined,'blueprint');
+  const rec=benchmarkRecords[i],verified=captures&&rec.status==='verified';
+  const status=verified?tr('VERIFIED CAPTURE','CAPTURE VÉRIFIÉE'):tr('ORIGINAL REFERENCE','RIVAL DE RÉFÉRENCE');
+  const badge=elem('span',status,'benchmark-status');badge.dataset.status=verified?'verified':'pending_preset';
+  detail.append(elem('summary',tr('Forge rules','Règles Forge')),elem('pre',JSON.stringify({name:entry.label,sleeves:entry.squad.sleeves},null,2)));
+  panel.append(elem('strong',entry.label),badge,elem('p',entry.thesis||tr('Archived reference strategy.','Stratégie de référence archivée.')),detail);
+  if(verified){
+   const raw=elem('details',undefined,'blueprint');
+   raw.append(elem('summary',tr('Raw response and receipt','Réponse brute et reçu')),elem('pre',JSON.stringify({id:rec.id,when:rec.compiled_at,sampling:rec.sampling_applied,receipt:rec.receipt},null,2)),elem('pre',rec.raw_response));
+   panel.append(raw);
+  }
+  const clone=elem('button',tr('Clone into Forge','Cloner dans la Forge'),'ghost');clone.type='button';clone.onclick=()=>cloneSquad(entry.squad);
+  panel.append(clone);return panel;
+ }));
+}
+document.querySelectorAll('[data-inspect]').forEach(button=>button.onclick=()=>{
+ drawInspect();$('inspect').showModal();$('closeInspect').focus();
+});
+$('closeInspect').onclick=()=>$('inspect').close();
+function inspectRules(squad){
+ const detail=elem('details',undefined,'blueprint');detail.append(elem('summary',tr('Inspect squad','Inspecter l’escouade')));
+ for(const [i,s] of squad.sleeves.entries()){
+  const body=elem('div');body.append(elem('strong',tr('Sleeve ','Chevalier ')+(i+1)+' · '+pct(s.weight,false)));
+  const list=elem('ul');
+  for(const r of s.rules)list.append(elem('li',r.when.map(c=>c.metric+(c.window?'('+c.window+')':'')+' '+c.op+' '+c.value) .join(r.join==='any'?' OR ':' AND ')+' → '+pct(r.target)));
+  body.append(list,elem('p',tr('Otherwise: ','Sinon : ')+w(s.otherwise==='hold'?'hold':'cashOpt')));detail.append(body);
+ }
+ return detail;
+}
+function cloneSquad(s){
+ if($('inspect').open)$('inspect').close();
+ equipped=F.validate(s);unselectCards();$('expression').value='';$('loadError').textContent='';
+ clearCard();setPhase('loadout');drawLoad();renderMap();mountForge();
+ $('forge').open=true;$('forge').querySelector('summary').focus();
+}
+const badgeFR={
+ overfit:['TOURISTE DE L’OVERFIT','Le même réglage gagne à 6 pb et perd à 30 pb. C’est une sensibilité aux frais, pas une preuve de surajustement.'],
+ slayer:['CHASSEUR DE RIVAUX','Ton rendement net dépasse celui d’au moins quatre des cinq rivaux.'],
+ fees:['DONNEUR DE FRAIS','Les frais payés dépassent la part positive du rendement brut.'],
+ survivor:['SURVIVANT DU KRACH','Tu as traversé le krach avec un drawdown inférieur à 10 %.'],
+ runner:['EXPLORATEUR','Épreuve simulée terminée.']
+};
+function renderRelics(r){
+ let tray=$('relics');
+ if(!tray){tray=elem('div',undefined,'relic-deck');tray.id='relics';$('badgeReason').after(tray);}
+ tray.setAttribute('aria-label',tr('Run relics','Reliques de la partie'));
+ tray.replaceChildren(...r.badges.map(b=>{
+  const card=elem('article',undefined,'tarot relic-card');
+  card.append(sigil(b.id,({slayer:2,overfit:1,fees:4,survivor:3})[b.id]),elem('strong',tr(b.name,badgeFR[b.id]?.[0]||b.name)));
+  card.title=tr(b.explain,badgeFR[b.id]?.[1]||b.explain);tilt(card);return card;
+ }));
+}
+function drawFloorOutcome(r){
+ const g=r.gauntlet,section=$('floorOutcome');
+ $('nicknameLabel').hidden=!!g;$('scoreShareWarning').hidden=!!g;
+ if(g)$('nicknameError').hidden=true;
+ $('copy').textContent=g?tr('Copy Gauntlet link','Copier le lien Gauntlet'):w('copy');
+
+ section.hidden=!g;
+ if(!g){$('replay').hidden=false;$('replay').textContent=w('loadout');drawBroker('brokerPost',campaign.snapshot(),false);return;}
+ const v=r.player,f=g.profile,result=g.verdict,wiped=g.receipt?.wiped;
+ const state=campaign.snapshot(),draft=result.cleared&&state.pending===f.level+1&&state.offers.length===3;
+ $('brokerResume').hidden=true;
+ $('replay').hidden=draft;
+ $('tweakGauntlet').hidden=!!wiped||draft;
+ $('replay').textContent=wiped?tr('Start new campaign','Démarrer une nouvelle campagne'):result.cleared?w('loadout'):tr('Retry floor','Réessayer l’étage');
+ section.dataset.outcome=wiped?'wiped':v.liquidationTick?'liquidated':result.cleared?'cleared':'failed';
+ $('floorOutcomeTitle').textContent=wiped?tr('CAMPAIGN WIPED · 3 MARGIN CALLS','CAMPAGNE EFFACÉE · 3 APPELS DE MARGE'):v.liquidationTick?
+  tr('LIQUIDATED ON FLOOR ','LIQUIDÉ À L’ÉTAGE ')+f.level+' · TICK '+ni(v.liquidationTick):
+  result.cleared&&f.level===10?tr('FLOOR 10 CLEARED · ENDLESS UNLOCKED','ÉTAGE 10 FRANCHI · MODE SANS FIN DÉBLOQUÉ'):
+  floorNumber(f)+' · '+(result.cleared?tr('CLEARED','FRANCHI'):tr('NOT CLEARED','NON FRANCHI'));
+ const capital=tr('Net asset value at the stop is retained for reporting. No trades after tick ','Le capital à l’arrêt reste affiché. Aucun trade après le tick ');
+ $('floorOutcomeNote').textContent=wiped?tr('Wiped on floor ','Campagne perdue à l’étage ')+ni(f.level)+' · tick '+ni(v.liquidationTick)+'. '+tr('A new seed and three lives wait on Floor 1.','Une nouvelle graine et trois vies t’attendent à l’étage 1.'):v.liquidationTick?capital+ni(v.liquidationTick)+'. '+tr('Retry with a fresh tape.','Réessaie sur un nouveau marché.'):
+   hurdleCopy(f)+' '+tr('Run Calmar: ','Calmar du run : ')+(Number.isFinite(result.calmar)?result.calmar.toFixed(2):'—')+', '+result.beats+'/5 '+tr('rivals beaten.','rivaux battus.');
+ drawBroker('brokerPost',state,draft);
+}
+$('tweakGauntlet').onclick=()=>{
+ if(!report?.gauntlet||report.gauntlet.receipt?.wiped||!$('brokerPost').hidden)return;
+ clearCard();setPhase('loadout');drawLoad();renderMap();
+ $('forge').open=true;$('forge').querySelector('summary').focus();
+};
+function drawPost(){
+ const {player:v,ais,reference:b,ranking:q}=report;
+ displayGrade(report.grade,!!report.gauntlet&&!!v.liquidationTick);renderPostChart(report);drawFloorOutcome(report);
+ $('post').dataset.winner=String(q.rank===1&&!q.tied);renderRelics(report);
+ let disclosure=$('postDisclosure');if(!disclosure){disclosure=elem('p',undefined,'note');disclosure.id='postDisclosure';$('mostFees').after(disclosure);}
+ $('post').querySelector('[data-label="rankNote"]').textContent=report.gauntlet?tr('Same tape and floor hazards. The equipped contract applies only to you. Ties use net return rounded to 1 bp.','Même marché et mêmes dangers. Ton contrat ne s’applique qu’à toi. Ex æquo au point de base près.'):w('rankNote');
+ disclosure.textContent=report.gauntlet?tr('Rivals face the same floor tape and hazards, without your broker contract. Their ranks use terminal floor results.','Les rivaux jouent le même marché et les mêmes dangers, sans ton contrat de courtage. Le classement utilise leurs résultats à l’arrêt ou à la fin de l’étage.'):disclosureText();
+ $('postTag').textContent=report.gauntlet?'THE GAUNTLET · '+floorNumber(report.gauntlet.profile)+' · '+ni(v.equity.length-1)+'/'+ni(report.gauntlet.plannedTicks)+' TICKS':report.tag+' · '+ni(v.equity.length-1)+' TICKS · '+modeText(report.mode);
+ const copy=badgeFR[report.badge.id];
+ renderGhostVerdict(report);
+ $('gradePanel').querySelector('[data-label=gradeMethod]').textContent=isR4()?w('gradeMethod'):tr('Archived rules keep the original score. It uses net return, rivals, drawdown and fees.','Les parties archivées gardent leur note d’origine : rendement, rivaux, drawdown et frais.');
+ $('badge').textContent=report.gauntlet?.receipt?.wiped?tr('3 MARGIN CALLS','3 APPELS DE MARGE'):tr(report.badge.name,copy?.[0]||report.badge.name);
+ $('badgeReason').textContent=tr(report.badge.explain,copy?.[1]||report.badge.explain);
+ if(Number.isFinite(report.target))$('badgeReason').textContent+=' '+tr('Link target: ','Score du lien : ')+pct(report.target/10000)+' · '+(L.bps(v.net)>report.target?tr('beaten.','battu.'):L.bps(v.net)===report.target?tr('tied.','égalé.'):tr('not beaten.','non battu.'));
+ $('metrics').replaceChildren(
+  tile(tr('Net Return','Rendement net'),pct(v.net)),
+  tile(tr('Buy & Hold','Achat-conservation'),pct(b.net)),
+  tile(tr('Max Drawdown','Baisse maximale'),pct(v.maxDD,false)),
+  feeTile(tr('Fees','Frais'),pct(-v.costs),tr('paid · % of starting NAV','payés · % du capital initial')),
+  feeTile(tr('Gross − net gap','Écart brut − net'),pct(v.feeDrag),tr('a return gap, not cash paid','écart de rendement, pas un paiement')),
+  tile(w('aiRank'),q.rank+' / '+q.total,q.tied?tr('Tied','Ex æquo'):tr('You + 5 presets','Toi + 5 presets'))
+ );
+ const individuals=[{name:tr('You','Toi'),result:v},...ais.map(x=>({name:x.label,result:x.result,s:x.s}))];
+ const returns=individuals.map(x=>x.result.net);
+ const rows=individuals.slice().sort((a,b)=>L.bps(b.result.net)-L.bps(a.result.net)).map(item=>{
+  const row=elem('article',undefined,'rank-row'),head=elem('div');
+  const own=individuals.indexOf(item);
+  const r=L.rank(item.result.net,returns.filter((_,i)=>i!==own));
+  head.append(elem('strong',r.rank+(r.tied?'=':'')+' · '+item.name),elem('p',pct(item.result.net)+' net · '+tr('Fees ','Frais ')+pct(-item.result.costs)));
+  row.append(head);
+  if(item.s){const action=elem('div',undefined,'rank-actions'),clone=elem('button',tr('Clone to Forge','Cloner en Forge'),'ghost');clone.type='button';clone.onclick=()=>cloneSquad(item.s);action.append(clone);row.append(action,inspectRules(item.s));}
+  return row;
+ });
+ $('rankRows').replaceChildren(...rows);
+ const burden=Math.max(...ais.map(x=>x.result.costs)),names=ais.filter(x=>Math.abs(x.result.costs-burden)<1e-10).map(x=>x.label).join(' / ');
+ $('mostFees').textContent=tr('Largest fees among rivals: ','Plus de frais parmi les rivaux : ')+names+' · '+pct(-burden)+tr(' of initial NAV.',' du capital initial.');
+ $('regimeRows').replaceChildren(...report.rooms.map((id,i)=>{
+  const facts=envLabels[id],item=elem('article',undefined,'rank-row'),head=elem('div');
+  head.append(elem('strong',(i+1)+'. '+tr(facts[0],facts[1])),elem('p',tr(facts[2],facts[3])));item.append(head);return item;
+ }));
+}
+function modeText(mode){return mode==='ranked'?tr('RANKED','CLASSÉ'):mode==='practice'?tr('PRACTICE','ENTRAÎNEMENT'):tr('PRACTICE · UNTRACKED','ENTRAÎNEMENT · NON ENREGISTRÉ');}
+function feeTile(label,value,sub){
+ const el=tile(label,value,sub);
+ el.title=tr('Fees are the cash charges as a share of starting NAV. Gross minus net also includes how costs change compounding and later positions.','Les frais sont les prélèvements rapportés au capital initial. L’écart brut-net inclut aussi l’effet des frais sur le capital composé et les positions suivantes.');
+ return el;
+}
+function ghostVerdict(r){
+ const a=L.bps(r.player.net),b=L.bps(r.ghost.result.net);return a>b?'beat':a<b?'loss':'tie';
+}
+function renderGhostVerdict(r){
+ $('ghostVerdict').hidden=!r.challenger;if(!r.challenger)return;
+ const name=r.challengerNickname||tr('the challenger','l’adversaire'),verdict=ghostVerdict(r);
+ const delta=new Intl.NumberFormat(language==='fr'?'fr-FR':'en-US',{maximumFractionDigits:2}).format(Math.abs(L.bps(r.player.net)-L.bps(r.ghost.result.net))/100);
+ $('ghostVerdictText').textContent=verdict==='beat'?tr('You beat '+name+' by '+delta+' pts.','Tu as battu '+name+' de '+delta+' pts.'):
+  verdict==='loss'?tr(name+' beat you by '+delta+' pts.',name+' t’a battu de '+delta+' pts.'):tr('You tied '+name+'.','Égalité avec '+name+'.');
+ const p=r.challengerPlan;
+ const revealed=p.kind==='line'?p.line:p.kind==='forge'?JSON.stringify(p.squad,null,2):legacyCardText[p.key]||p.key;
+ $('revealedRule').textContent=revealed;
+}
+function clearCard(){
+ ++pngRun;if(pngUrl)URL.revokeObjectURL(pngUrl);pngUrl=null;
+ $('preview').hidden=true;$('preview').removeAttribute('src');$('download').hidden=true;$('download').removeAttribute('href');
+ for(const k of ['shareX','replyGhost']){$(k).hidden=true;$(k).removeAttribute('href');}
+ $('postStatus').textContent='';
+}
+function normalizedNickname(){
+ const input=$('ghostNickname'),error=$('nicknameError');let name='';
+ try{name=input.value.trim()?RogueGhost.nickname(input.value):'';error.hidden=true;}
+ catch(e){error.hidden=false;error.textContent=tr('Nickname not included. Use up to 23 visible letters, digits, spaces, underscores or hyphens.','Pseudo ignoré. Utilise jusqu’à 23 lettres, chiffres, espaces, tirets ou underscores.');}
+ if(error.hidden){try{storage?.setItem(nicknameKey,name);}catch{}}
+ return name;
+}
+function ghostUrl(prev){if(prev.gauntlet)return gauntletURL;const nickname=normalizedNickname();return canon+RogueGhost.hash(prev.tag,prev.config,nickname?{nickname}:{});}
+function intentUrl(r,url,reply){
+ const intent=new URL('https://x.com/intent/tweet'),v=r.player;
+ let caption;
+ if(r.gauntlet){
+  const g=r.gauntlet,f=g.profile,t=v.liquidationTick;
+  const floor=isEndless(f)?floorNumber(f):tr('Floor ','Étage ')+f.level+'/10';
+  const outcome=t?tr('Liquidated at tick ','Liquidé au tick ')+t:g.verdict.cleared?tr('Cleared','Franchi'):tr('Attempted','Tenté');
+  const headline=g.receipt?.wiped?tr('Wiped on Floor ','Campagne perdue à l’étage ')+f.level+' · tick '+t+(isEndless(f)?' · '+floor:''):
+   g.verdict.cleared&&f.level===10?tr('FLOOR 10 CLEARED · ENDLESS UNLOCKED','ÉTAGE 10 FRANCHI · MODE SANS FIN DÉBLOQUÉ'):floor+' · '+outcome;
+  const hazard=tr('Hard stop ','Liquidation à ')+pct(-ddLimit(f,g.contract))+' DD'+(f.slippage?tr(' · crash slippage',' · surcoût en krach'):'');
+  caption=['Alpha Dungeon · THE GAUNTLET',headline,'Net '+pct(v.net)+' · '+hazard,tr('Can you survive the Gauntlet?','Survivras-tu au Gauntlet ?')].join('\n');
+ }else caption=RogueShare.text({lang:language,tag:r.tag,rank:r.ranking.rank,total:r.ranking.total,practice:r.mode!=='ranked',
+  net:v.net,dd:v.maxDD,fees:v.costs,streak:r.streak,playerNAV:v.equity,ghostNAV:r.ghost.result.equity,
+  ...(reply&&r.challenger?{nickname:r.challengerNickname||undefined,verdict:ghostVerdict(r)}:{})});
+ intent.searchParams.set('text',caption);intent.searchParams.set('url',url);return intent.href;
+}
+async function renderCard(){
+ if(!report||phase!=='post')return;
+ clearCard();const sequence=pngRun,prev=report,l=language,{player:v,reference:b,ranking:q}=prev;
+ const beaten=prev.ais.filter(x=>L.bps(x.result.net)<L.bps(v.net)).length;
+ let url;
+ try{
+  url=ghostUrl(prev);
+  $('shareX').href=intentUrl(prev,url,false);$('shareX').hidden=false;
+  if(prev.challenger){$('replyGhost').href=intentUrl(prev,url,true);$('replyGhost').hidden=false;}
+ }catch(e){$('postStatus').textContent=tr('This strategy could not be encoded as a ghost.','Cette stratégie n’a pas pu être encodée en fantôme.');}
+ try{
+  const png=await RogueScore.png({lang:l,tag:prev.tag,ticks:v.equity.length-1,netBps:L.bps(v.net),drawdownBps:L.bps(v.maxDD),feeBps:L.bps(v.costs),feeDragBps:L.bps(v.feeDrag),rank:q.rank,total:q.total,tied:q.tied,
+    benchBps:L.bps(b.net),beat:tr(beaten+'/'+prev.ais.length+' rivals',beaten+'/'+prev.ais.length+' rivaux'),referenceOnly:true,practice:!prev.gauntlet&&prev.mode!=='ranked',
+    gradeScore:prev.grade.score,gradeTier:prev.gauntlet&&v.liquidationTick?tr('Ruin','Ruine'):gradeLabel(prev.grade),title:tr(prev.badge.name,badgeFR[prev.badge.id]?.[0]||prev.badge.name),curve:v.equity,ghostCurve:prev.ghost.result.equity,url:prev.gauntlet?gauntletURL:canon+'#'+prev.tag,ghostUrl:prev.gauntlet?undefined:url,...(prev.gauntlet?{gauntlet:{floor:prev.gauntlet.profile.level,plannedTicks:prev.gauntlet.plannedTicks,cleared:prev.gauntlet.verdict.cleared,wiped:!!prev.gauntlet.receipt?.wiped,liquidationTick:v.liquidationTick??null}}:{})});
+  if(sequence!==pngRun||phase!=='post')return;
+  pngUrl=URL.createObjectURL(png);$('preview').src=pngUrl;$('preview').alt=tr('Alpha Dungeon score card','Carte de score Alpha Dungeon');$('preview').hidden=false;
+  $('download').href=pngUrl;$('download').download='alpha-dungeon-'+prev.tag.replaceAll(':','-')+'.png';$('download').hidden=false;
+ }catch(e){if(sequence===pngRun)$('postStatus').textContent=tr('PNG unavailable in this browser. You can still copy the ghost link.','PNG indisponible ici. Tu peux toujours copier le lien fantôme.');}
+}
+let nicknameTimer;
+$('ghostNickname').oninput=()=>{
+ clearCard();clearTimeout(nicknameTimer);nicknameTimer=setTimeout(()=>renderCard(),180);
+};
+$('ghostNickname').onchange=()=>{clearTimeout(nicknameTimer);renderCard();};
+$('copy').onclick=async()=>{
+ if(!report||phase!=='post')return;
+ let url;try{url=ghostUrl(report);}catch(e){$('postStatus').textContent=tr('Ghost encoding failed.','Encodage du fantôme impossible.');return;}
+ try{await navigator.clipboard.writeText(url);$('postStatus').textContent=report.gauntlet?tr('Gauntlet link copied.','Lien Gauntlet copié.'):tr('Ghost link copied. It includes your strategy.','Lien du fantôme copié. Il contient ta stratégie.');}
+ catch{
+  const a=elem('a',report.gauntlet?tr('Open the Gauntlet','Ouvrir le Gauntlet'):tr('Open ghost challenge','Ouvrir le défi fantôme'));a.href=url;
+  $('postStatus').replaceChildren(a);
+ }
+};
+function leavePost(){
+ draftOnly=false;$('post').classList.remove('draft-only');$('brokerResume').hidden=true;
+ $('replay').hidden=false;clearCard();report=null;setPhase('loadout');drawLoad();renderMap();
+}
+function resumeDraft(){
+ if(!inGauntlet())return;
+ const state=campaign.snapshot();
+ if(state.pending===null||state.offers.length!==3)return;
+ draftOnly=true;report=null;
+ $('post').classList.add('draft-only');setPhase('post');renderDraft(state);renderMap();
+}
+function renderDraft(state=campaign.snapshot()){
+ if(state.pending===null){leavePost();return;}
+ $('postTag').textContent='THE GAUNTLET · '+floorNumber(G.floor(state.pending-1));
+ $('badge').textContent=tr('FLOOR CLEARED','ÉTAGE FRANCHI');$('replay').hidden=true;
+ $('brokerResume').hidden=false;drawBroker('brokerPost',state,true);
+}
+$('replay').onclick=leavePost;
+setInterval(()=>{if(phase==='loadout'&&!inGauntlet()){const k=day.id;refreshDay();if(day.id!==k){drawLoad();renderMap();}else paintCountdown();}},1000);
+window.addEventListener('storage',()=>{
+ if(draftOnly){campaign.snapshot().pending===null?leavePost():renderDraft();return;}
+ if(phase==='loadout'){if(inGauntlet()){drawFloor();renderMap();resumeDraft();}else drawJournal();}
+});
+labelize();resumeDraft();
+})();
