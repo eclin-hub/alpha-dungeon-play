@@ -1,0 +1,35 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><title>Format du Replay · Alpha Dungeon</title><link rel="stylesheet" href="./rogue-1ee57261e62c3f5d.css"><link rel="stylesheet" href="./rogue-ec150d53753afb6b.css"></head>
+<body class="rogue replay"><main class="shell">
+<header class="mast"><a class="brand" href="./replay.html">◈ Replay historique</a><a class="ghost" href="./">Daily &amp; Gauntlet</a></header>
+<section class="results">
+<h1>Le contrat de données</h1>
+<p>Chaque bougie indique l’ouverture et la clôture du créneau. Fournis uniquement des valeurs qui auraient déjà été connues à la date de décision. Les imports restent en mémoire, dans ton navigateur.</p>
+<h2>CSV : prix et volume</h2>
+<pre>openTime,time,open,high,low,close,volume
+2025-01-02T00:00:00Z,2025-01-02T01:00:00Z,100,103,99,102,12000
+2025-01-02T01:00:00Z,2025-01-02T02:00:00Z,102,104,101,103,9500</pre>
+<p>Les deux lignes ci-dessus sont fictives. Trie par date croissante. <code>time</code> est l’heure de clôture et <code>openTime</code> l’heure d’ouverture. Le volume est optionnel si la règle n’en dépend pas.</p>
+<h2>JSON : ajouter des signaux</h2>
+<pre>{
+  "version": 1,
+  "source": "Export local de mon fournisseur",
+  "bars": [
+    {"openTime": "2025-01-02T00:00:00Z",
+     "time": "2025-01-02T01:00:00Z",
+     "open": 100, "high": 103, "low": 99,
+     "close": 102, "volume": 12000}
+  ],
+  "features": {
+    "funding_signal": [
+      {"observedAt": "2025-01-02T00:45:00Z",
+       "availableAt": "2025-01-02T01:00:00Z",
+       "value": 0.0001}
+    ]
+  }
+}</pre>
+<p>Illustration du format, pas un fichier de backtest complet. Les valeurs sont numériques. Les noms de canaux utilisent lettres ASCII, chiffres et underscores ; par exemple <code>funding_signal</code>, <code>pm_yes</code> ou <code>news_sentiment</code>. Les publier après coup sous une date antérieure introduirait un biais que le validateur ne peut pas détecter à lui seul.</p>
+<h2>Funding facultatif</h2><p>Ajoute au JSON un tableau racine <code>fundingEvents</code> contenant des objets <code>{time, rate, markPrice}</code> : heure effective de règlement, taux signé en décimal et prix de référence observé à cette heure. Active ensuite la case correspondante. Ce sont des règlements réellement fournis, distincts des signaux du bloc <code>features</code>. Le moteur ne déduit pas la complétude d’un calendrier de paiements.</p><h2>Exécution</h2>
+<p>Le signal est évalué après la bougie t, puis la cible est exécutée à l’ouverture suivante. Les frais et le glissement fixes sont appliqués à la rotation. Un signal auxiliaire est utilisable seulement une fois disponible, dans le budget de fraîcheur configuré. Un intrant absent ou trop ancien bloque l’exécution du test.</p>
+<p>Une position peut être simulée sur <strong>un instrument à la fois</strong>. Des séries externes peuvent piloter la règle, mais ne permettent pas d’exécuter deux jambes simultanées, de remplir un carnet ou de répliquer les Blueprints D2. Les données Coinbase intégrées au bouton sont des bougies spot, pas du carnet ni du funding. Le résultat ne mesure aucune performance d’exécution réelle.</p>
+</section>
+</main></body></html>

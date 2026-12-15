@@ -1,5 +1,11 @@
 # Changelog
 
+## R4.4: Historical Replay
+
+- Separate, unranked local replay for OHLCV files and causal auxiliary signals. Missing data fails explicitly.
+- Fetch real BTC–USD spot candles without an account; model next-open execution, costs and optional supplied funding settlements.
+- Added validated CSV/JSON formats and an exportable execution log. Daily, Gauntlet and old ghosts are unchanged.
+
 ## R4.3: Alpha Score and Market Queen
 
 - Exponential Alpha Score with hard risk gates, ten parody ranks and a roast based on run metrics.
