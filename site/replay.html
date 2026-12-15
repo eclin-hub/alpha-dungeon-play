@@ -1,10 +1,27 @@
 <!doctype html>
 <html lang="fr"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="dark">
-<meta name="description" content="Replay historique local : prix, volume et signaux datés, sans remplissage artificiel.">
+<meta name="description" content="Rejoue une règle sur des bougies OHLC(V) et des signaux datés. Import local, frais et glissement simulés, sans données inventées ni classement.">
 <title>Alpha Dungeon · Replay historique</title>
-<link rel="stylesheet" href="./rogue-49c97eb38296ba17.css"><link rel="stylesheet" href="./rogue-ec150d53753afb6b.css">
-<script defer src="./rogue-14afd0b52018f6da.js"></script>
+<link rel="canonical" href="https://eclin-hub.github.io/alpha-dungeon-play/replay.html">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="fr_FR">
+<meta property="og:site_name" content="Alpha Dungeon">
+<meta property="og:url" content="https://eclin-hub.github.io/alpha-dungeon-play/replay.html">
+<meta property="og:title" content="Alpha Dungeon | Replay historique local">
+<meta property="og:description" content="Rejoue une règle sur des bougies OHLC(V) et des signaux datés. Import local, frais et glissement simulés, sans données inventées ni classement.">
+<meta property="og:image" content="https://eclin-hub.github.io/alpha-dungeon-play/social-card.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Trois cartes de stratégie et des courbes de capital. Illustration Alpha Dungeon ; aucun résultat historique.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Alpha Dungeon | Replay historique local">
+<meta name="twitter:description" content="Rejoue une règle sur des bougies OHLC(V) et des signaux datés. Import local, frais et glissement simulés, sans données inventées ni classement.">
+<meta name="twitter:image" content="https://eclin-hub.github.io/alpha-dungeon-play/social-card.png">
+<meta name="twitter:image:alt" content="Trois cartes de stratégie et des courbes de capital. Illustration Alpha Dungeon ; aucun résultat historique.">
+<link rel="stylesheet" href="./rogue-2511c12940669169.css"><link rel="stylesheet" href="./rogue-ec150d53753afb6b.css">
+<script defer src="./rogue-9726bed64bff1003.js"></script>
 </head>
 <body class="rogue replay">
 <main class="shell">
@@ -20,7 +37,8 @@
  <p>Un CSV doit indiquer les heures UTC et les colonnes open, high, low, close et volume si la règle l’utilise. Un JSON permet d’ajouter des signaux horodatés, par exemple funding, cote ou spread. Voir le <a href="./replay-format.html">guide de format</a>.</p></details>
  <h2>2. Règle et exécution</h2>
  <label for="replayRule">Règle d’exposition (−1 à +1)</label>
- <input type="text" id="replayRule" required maxlength="480" spellcheck="false" autocapitalize="off" autocomplete="off" value="volume > volume_sma(20) &amp;&amp; close > sma(20) ? 0.5 : 0">
+ <input type="text" id="replayRule" aria-describedby="replayRuleStatus" required maxlength="480" spellcheck="false" autocapitalize="off" autocomplete="off" value="volume > volume_sma(20) &amp;&amp; close > sma(20) ? 0.5 : 0">
+ <p id="replayRuleStatus" class="note rule-state" role="status"></p>
  <p class="note">Prix OHLC, <code>volume</code>, <code>volume_sma(n)</code>, indicateurs de Forge et noms des signaux du fichier. Décision à la clôture, exécution à l’ouverture suivante.</p>
  <div class="cost-grid">
   <label>Frais par unité de rotation (pb)<input id="replayFee" type="number" min="0" max="1000" step="0.1" value="5" required></label>

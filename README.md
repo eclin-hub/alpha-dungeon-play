@@ -7,30 +7,24 @@ Pick a tutorial rule, run the Daily, and race five reference rivals on the same 
 
 [![Six seconds of Alpha Dungeon](assets/rogue-demo.gif)](https://eclin-hub.github.io/alpha-dungeon-play/) · [MP4](assets/rogue-demo.mp4)
 
+[Institutional Gauntlet](https://eclin-hub.github.io/alpha-dungeon-play/?mode=gauntlet) · [Historical Replay](https://eclin-hub.github.io/alpha-dungeon-play/replay.html)
+
 ## Play
 
 - **Daily**: 252 ticks and one ranked run per UTC day on this device.
 - **Expedition**: four rooms and 1,008 ticks, with its own local daily entry.
 - **Practice**: replay any board, experiment, or race a challenger. The score card labels Practice.
 - **Ghost**: share the exact seed and rule as a link. The challenge conceals the rule in the interface until after the run. The link still contains the rule and any nickname you supplied.
-- **The Gauntlet**: ten persistent campaign floors, exact-tick liquidation and one broker contract between floors. [Play the Gauntlet](https://eclin-hub.github.io/alpha-dungeon-play/?mode=gauntlet) · [Floor rules and fees](GAUNTLET.md).
+- **Institutional Gauntlet**: ten local campaign floors, volume-driven trading costs, broker contracts, and exact-tick liquidation. [Institutional floor rules](GAUNTLET-G2.md). The [original Gauntlet](https://eclin-hub.github.io/alpha-dungeon-play/?mode=gauntlet&rules=G1) remains separate.
+- **Historical Replay**: import local OHLC(V) and timestamped signals to replay one rule with explicit fees and slippage. Missing inputs fail the run rather than being filled in. Replay is unranked; it does not change your Daily or Gauntlet progress.
 
 ## Market rules
 
-Price paths are deterministic synthetic scenarios with drift, seeded noise, and
-regime changes. A rule reads only closes already observed and position state.
-The fill takes place at the next close; the simulation then marks the position
-at the subsequent close. R3/R4 charges 30 bp times absolute change in target
-exposure per sleeve, including exits. A full short-to-long flip uses two units.
-There are no live quotes, orders, financing costs or capacity estimates.
+- **Daily R3/R4 and Expedition:** synthetic scenarios. A rule reads only observed closes and position state. Orders fill at the next close, and absolute target turnover costs 30 bp per sleeve, including exits. A full short-to-long flip uses two units. No financing is modeled here.
+- **Institutional Gauntlet (G2):** seeded synthetic OHLCV, next-open execution, and separate broker commission, volume-driven impact and short borrow. These costs are modeled, not a quote or a capacity forecast.
+- **Historical Replay:** decisions use observed bars and available timestamped signals; orders fill at the next open with the enabled simulated costs. No mode places real orders.
 
-Scores and streaks are stored locally. This is not a trusted global leaderboard; anyone can inspect the browser code and seed. The synthetic jumps are deliberately exaggerated.
-
-The rivals are hand-authored **reference strategies**, not model results. Grades
-reflect this game, not a financial return or an employer affiliation. R4 cash
-scores 25%, a loss less than 25%, and ruin 0.1%; winners score at least 60%,
-with bonuses for run Calmar, excess vs buy & hold, rivals beaten and drawdown
-control, and a drawdown-dependent ceiling.
+Scores and streaks are stored locally. This is not a trusted global leaderboard; anyone can inspect the browser code and seed. The rivals are hand-authored **reference strategies**, not model results. Grades and [Alpha Scores](ALPHA-SCORE.md) reflect this game, not investment performance or an employer affiliation. X score cards report net performance, cash fees, and the gross−net gap separately.
 
 ## Your Rule
 
@@ -61,8 +55,9 @@ npm run validate
 npm run community
 ```
 
-[Balance audit](BALANCE.md) · [Changelog](CHANGELOG.md) · [MIT license](LICENSE).
-This repository contains the playable build and community runner. The complete development suite stays in the source repository.
+Open `site/index.html` beside its fingerprinted CSS and JS. See
+[BALANCE.md](BALANCE.md), [CHANGELOG.md](CHANGELOG.md) and [LICENSE](LICENSE).
+This repository contains the playable build and community runner; the full development suite lives in the source repository.
 
 **Roadmap:** real-device checks, accessible animation alternatives, and
 provenance-backed competitions only if genuine run receipts become available.

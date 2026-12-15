@@ -1,5 +1,11 @@
 # Changelog
 
+## R4.5.3: Launch hardening
+
+- Hidden panels and controls stay hidden when layout rules set their display.
+- Independent asset rules and Historical Replay validate as you type; Replay flags missing volume or too little history before running.
+- Historical Replay has its own share metadata and reuses the public static social card.
+
 ## R4.5.2: Gauntlet first paint
 
 - Direct Gauntlet URLs hide Daily widgets and show campaign copy even while the game bundle loads. Switching modes restores the correct controls immediately.
@@ -39,8 +45,8 @@
 
 ## R4.1.1: Mobile hotfix
 
-- Fixed squeezed rival controls, wrapped expanded rules and kept the arena HUD on one row.
-- Improved editing and floor selection on phones. Removed the invalid link score from Gauntlet results.
+- Fixed squeezed rival controls and wrapped expanded rules. The arena HUD fits in one row on phones, and the rule editor and floors stay usable without iOS focus zoom.
+- Removed the invalid link score shown at the end of Gauntlet runs without a challenger.
 
 ## R4.1: The Gauntlet
 
