@@ -1,5 +1,10 @@
 # Changelog
 
+## R4.7.0: Historical block stress tests
+- Added Historical Block-Bootstrap, using seeded 10–15-day aligned blocks sourced from a local 2018–2025 pack. Bootstrap and synthetic campaigns have separate progress; no fictional macro shocks are applied to historical blocks.
+- Added Parameter Stability in modern Gauntlet results, with four distinct replays when supported and a mandatory positive-base, 70%-median retention gate at Bootstrap Floor 10. JSON audits include the pack fingerprint, split, and neighbor details.
+- Added Adaptive Z-Score quick-fill; kept the synthetic Gauntlet and the independent historical Replay.
+
 ## R4.6.0: Gauntlet event deck
 
 - G3 adds 20 macro-regime cards and 60 one-off shock cards. Draft a regime between floors, keep up to three active, and read the mechanical modifiers before committing.

@@ -1,4 +1,6 @@
-# Alpha Dungeon · R4.6.0
+# Alpha Dungeon · R4.7.0
+
+**Historical Block-Bootstrap**: [play with a local training pack](https://eclin-hub.github.io/alpha-dungeon-play/?mode=gauntlet&tape=bootstrap) or [prepare the files](docs/BOOTSTRAP-DATA.md). This Gauntlet stress test uses seeded blocks of 10–15 actual daily candles, not an order-book replay. It excludes 2026 and preserves a separate chronological Replay lane. At Floor 10, four distinct parameter neighbors must retain at least 70% of the positive base Sharpe in median on the same tape. No bundled exchange data; no claim of live profitability.
 
 **Same market. Same fees. Outtrade the ghost.** A browser roguelike for trading rules.
 Pick a tutorial rule, run the Daily, and race five reference rivals on the same simulated tape.
