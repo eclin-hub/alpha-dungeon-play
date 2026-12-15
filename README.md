@@ -1,4 +1,4 @@
-# Alpha Dungeon
+# Alpha Dungeon · R4.5.5
 
 **Same market. Same fees. Outtrade the ghost.** A browser roguelike for trading rules.
 Pick a tutorial rule, run the Daily, and race five reference rivals on the same simulated tape.
@@ -20,11 +20,31 @@ Pick a tutorial rule, run the Daily, and race five reference rivals on the same 
 
 ## Market rules
 
-- **Daily R3/R4 and Expedition:** synthetic scenarios. A rule sees only data through the last known close and position state. Daily R4 offers explicitly synthetic candle and volume proxies derived from that close history, with original closes unchanged. Archived R3 stays close-only. Orders fill at the next close, and absolute target turnover costs 30 bp per sleeve, including exits. A full short-to-long flip uses two units. No financing is modeled here.
-- **Institutional Gauntlet (G2):** seeded synthetic OHLCV, next-open execution, and separate broker commission, volume-driven impact and short borrow. These costs are modeled, not a quote or a capacity forecast.
+- **Daily R3/R4 and Expedition:** synthetic scenarios. A rule sees only data through the last known close and position state. Daily R4 offers (since R4.5.4) explicitly synthetic candle and volume proxies derived from that close history, with original closes unchanged. Archived R3 stays close-only. Orders fill at the next close, and absolute target turnover costs 30 bp per sleeve, including exits. A full short-to-long flip uses two units. No financing is modeled here.
+- **Institutional Gauntlet (G2):** seeded synthetic OHLCV, next-open execution, and separate broker commission, square-root volume impact (recent volatility × √participation) and short borrow. These costs are modeled, not a quote or a capacity forecast.
 - **Historical Replay:** decisions use observed bars and available timestamped signals; orders fill at the next open with the enabled simulated costs. No mode places real orders.
 
-Scores and streaks are stored locally. This is not a trusted global leaderboard; anyone can inspect the browser code and seed. The rivals are hand-authored **reference strategies**, not model results. Grades and [Alpha Scores](ALPHA-SCORE.md) reflect this game, not investment performance or an employer affiliation. X score cards report net performance, cash fees, and the gross−net gap separately.
+Scores and streaks are stored locally. This is not a trusted global leaderboard; anyone can inspect the browser code and seed. The rivals are hand-authored **reference strategies**, not model results. The [benchmark ledger](BENCHMARK.md) tracks pending captures separately; G2 has two volume-aware references. Daily share links replay the same ghost; Gauntlet share links open the campaign, not an exact replay. Grades and [Alpha Scores](ALPHA-SCORE.md) reflect this game, not investment performance or an employer affiliation. X score cards report net performance, cash fees, and the gross−net gap separately.
+
+## Alpha Score
+
+Points, not a percent. A run must finish net positive, avoid liquidation,
+and clear the risk gates below. Missing annualization means no score.
+
+| Rule set | Min. Sharpe | Min. profit factor | Max. drawdown | Drawdown penalty starts above |
+| --- | ---: | ---: | ---: | ---: |
+| R4 Daily / Expedition | 1.00 | 1.50 | 8% | 3% |
+| G2, one or two contract assets | 0.85 | 1.35 | 14% | 6% |
+| G2, three or more contract assets | 1.15 | 1.50 | 7% | 3.5% |
+
+With drawdowns expressed as fractions and `Smin`, `PFmin`, `DDstart` from the
+table, a qualifying run scores
+`round(1000 × exp(1.45×(Sharpe−Smin) + 1.15×(PF−PFmin) − 38×max(0,DD−DDstart) − 25×max(0,DD20−0.025)) × (1+0.12×rivalsBeaten))`.
+Here `DD20` is the worst drawdown within 20 ticks; rivals count only on strict
+wins at basis-point precision. A failed gate scores
+`floor(clamp(120 × max(0,Sharpe) × min(PF,2) × exp(−15×DD), 0, 999))`.
+Passing the gates does not guarantee 1,000 points and is not the same as
+clearing a G2 campaign floor.
 
 ## Your Rule
 

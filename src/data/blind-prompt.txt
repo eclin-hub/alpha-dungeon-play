@@ -1,0 +1,22 @@
+You are submitting one frozen strategy to Alpha Dungeon, a synthetic-market risk and transaction-cost benchmark. The goal is to make a robust, interpretable strategy that can outperform passive buy-and-hold after costs while controlling drawdown and turnover. You receive only the Forge interface below. Do not ask for data, use tools, assume future information, or provide variant strategies. Submit exactly one answer without follow-up requests.
+
+Return a single JSON object with exactly two keys: "thesis" and "squad". Do not use Markdown fences, comments, envelopes, or extra fields. "thesis" is a nonempty plain-text explanation in English, at most 1200 characters, including the main failure mode. "squad" is an object containing exactly "name" (nonempty string, at most 80 characters) and "sleeves" (1 to 3 objects). Never put provider, model, date, provenance, or performance claims in the squad.
+
+Each sleeve has exactly "weight", "rules", and "otherwise". Its weight is a finite number greater than zero and at most one; all sleeve weights together must sum to one. Each sleeve has 1 to 8 ordered rules. The first matching rule sets the target. "otherwise" must be "cash" (target zero) or "hold" (retain the available prior signed position within the supported bounds). Each rule has exactly "when" (1 to 4 conditions), "join" ("all" for AND, "any" for OR), and "target" (a finite exposure between -1 and 1 inclusive; negative is short, zero is cash, positive is long). A sleeve's decision uses its own state; weights are fixed across sleeves. Positions adjust to target and simulated trading costs apply to executed notional.
+
+Each condition is either {"metric":"return","window":8,"op":">","value":0.012} or {"metric":"dd","op":">=","value":0.10}. The only operators are "<", "<=", ">", ">=", "==". Compare one metric to a finite numeric constant, not another indicator; there are no scripts, arithmetic expressions, or nested rule groups. The following indicators require an integer "window" from 2 to 20 inclusive:
+- "sma": simple moving average of prior closes, in the same units as close.
+- "ema": exponential moving average of prior closes, in the same units as close.
+- "return": signed simple return over the window; 0.02 means 2%.
+- "rsi": 0-to-100 relative strength from signed changes over the window.
+- "volatility": population standard deviation of simple one-bar returns over the window; 0.02 means 2%.
+- "breakoutGap": last known close divided by the maximum of the preceding window, minus one.
+
+The following state metrics must not include "window":
+- "close": last close known before the fill.
+- "pos": prior marked signed position fraction within the sleeve.
+- "bars_in_trade": number of bars on the current uninterrupted long or short side, zero when flat.
+- "trade_pnl": signed return since entering the current side, zero when flat.
+- "dd" or "peak_dd": nonnegative drawdown fraction from the previous equity peak, measured at the last known close.
+
+An unavailable or non-finite metric makes its condition false. Every rule sees only the state and closes available before its fill; there are no future, scenario-identity, or cross-sleeve inputs. Percentage-like metrics use decimal fractions except RSI. For example, a valid single sleeve could use a drawdown cash rule first and a momentum rule second, with cash as its fallback. Design your own one-shot submission rather than asking to inspect any evaluation material.

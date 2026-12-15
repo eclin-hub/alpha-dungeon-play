@@ -94,6 +94,19 @@ const ARCHETYPES=Object.freeze([
   s([r(.8,d('return','>',.026,17)),r(-.7,d('return','<',-.031,17))],'hold',.48)
  ])
 ]);
+// Separate G2 reference roster; do not rewrite the archived Daily/G1 opposition.
+const G2_ARCHETYPES=Object.freeze(ARCHETYPES.map((entry,i)=>{
+ if(i===2)return ref('The Liquidity Scout','Uses relative volume and a volatility ceiling to keep trend exposure out of thin, turbulent bars.',[
+  s([{...r(0,d('rel_volume','<',.70,20),d('volatility','>',.022,20)),join:'any'},
+    r(.35,d('return','>',.018,15)),r(0,d('return','<',-.005,15))],'hold')
+ ]);
+ if(i===4)return ref('The Rebound Keeper','Waits for a short reversal inside a liquid, low-volatility window, then exits as RSI recovers.',[
+  s([{...r(0,d('rel_volume','<',.75,20),d('volatility','>',.019,20)),join:'any'},
+    r(.25,d('rsi','<',52,10),d('return','>',.003,3)),r(0,d('rsi','>',63,10))],'hold')
+ ]);
+ return entry;
+}));
+function institutionalRivals(){return G2_ARCHETYPES;}
 function rivalConfigs(version,legacySquads){
  if(isR4(version))return ARCHETYPES;
  if(!Array.isArray(legacySquads)||legacySquads.length!==5)throw new Error('Expected five archived rivals');
@@ -102,6 +115,6 @@ function rivalConfigs(version,legacySquads){
   return {kind:'forge',label:row.display_name??squad.name,thesis:row.thesis,squad};
  });
 }
-const api=Object.freeze({versionOf,quickConfig,placeholder,markets,planFor,options,rivalConfigs});
+const api=Object.freeze({versionOf,quickConfig,placeholder,markets,planFor,options,rivalConfigs,institutionalRivals});
 if(common)module.exports=api;else root.RoguePolicy=api;
 })(typeof globalThis==='undefined'?this:globalThis);

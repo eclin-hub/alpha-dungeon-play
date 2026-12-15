@@ -8,8 +8,12 @@
   },
   "models": [
     {
+      "id": "gpt-6.3-astra",
       "status": "pending_preset",
       "display_name": "The Index Keeper · Legacy",
+      "requested_model_name": "GPT-6.3 Astra",
+      "provider": "OpenAI",
+      "sampling_applied": "Not run; planned provider_default (Responses, omit temperature with reasoning).",
       "thesis": "Diversify regime-sensitive sleeves and cut exposure when drawdown breaches a preset limit.",
       "compiled_at": null,
       "raw_response": null,
@@ -81,8 +85,12 @@
       }
     },
     {
+      "id": "claude-fable-5-2",
       "status": "pending_preset",
       "display_name": "The Tape Rider · Legacy",
+      "requested_model_name": "Claude Fable 5.2",
+      "provider": "Anthropic",
+      "sampling_applied": "Not run; planned provider_default (Messages, omit temperature; non-default values are rejected).",
       "thesis": "Use disciplined state exits and only size up when the tape confirms direction.",
       "compiled_at": null,
       "raw_response": null,
@@ -154,8 +162,12 @@
       }
     },
     {
+      "id": "gemini-4-carbon",
       "status": "pending_preset",
       "display_name": "The Range Hunter · Legacy",
+      "requested_model_name": "Gemini 4 Carbon",
+      "provider": "Google",
+      "sampling_applied": "Not run; planned provider_default (generateContent, omit temperature; this endpoint ignores a custom value).",
       "thesis": "Blend slower trend signals with a separate reversal sleeve.",
       "compiled_at": null,
       "raw_response": null,
@@ -212,8 +224,12 @@
       }
     },
     {
+      "id": "grok-4.7",
       "status": "pending_preset",
       "display_name": "The Crash Warden · Legacy",
+      "requested_model_name": "Grok 4.7",
+      "provider": "xAI",
+      "sampling_applied": "Not run; planned temperature 0 sent (Responses documents it as valid; not measured here).",
       "thesis": "React quickly to asymmetric price moves with long and short rules.",
       "compiled_at": null,
       "raw_response": null,
@@ -272,8 +288,12 @@
       }
     },
     {
+      "id": "deepseek-flash",
       "status": "pending_preset",
       "display_name": "The Breakout Smith · Legacy",
+      "requested_model_name": "DeepSeek V4.1",
+      "provider": "DeepSeek",
+      "sampling_applied": "Not run; planned temperature 0 sent with thinking disabled (Chat Completions; deepseek-flash is a moving alias).",
       "thesis": "Use volatility and price action to decide when to take risk or sit in cash.",
       "compiled_at": null,
       "raw_response": null,
@@ -640,6 +660,302 @@
                   }
                 ],
                 "target": -0.7,
+                "join": "all"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "g2": [
+    {
+      "kind": "forge",
+      "label": "The Index Keeper",
+      "thesis": "Long bias with a volatility circuit breaker.",
+      "squad": {
+        "name": "The Index Keeper",
+        "sleeves": [
+          {
+            "weight": 1,
+            "otherwise": "cash",
+            "rules": [
+              {
+                "when": [
+                  {
+                    "metric": "volatility",
+                    "window": 12,
+                    "op": ">",
+                    "value": 0.022
+                  }
+                ],
+                "target": 0,
+                "join": "all"
+              },
+              {
+                "when": [
+                  {
+                    "metric": "volatility",
+                    "window": 12,
+                    "op": "<=",
+                    "value": 0.022
+                  }
+                ],
+                "target": 1,
+                "join": "all"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "forge",
+      "label": "The Tape Rider",
+      "thesis": "Catch sustained runs on both sides, with an explicit neutral exit.",
+      "squad": {
+        "name": "The Tape Rider",
+        "sleeves": [
+          {
+            "weight": 1,
+            "otherwise": "hold",
+            "rules": [
+              {
+                "when": [
+                  {
+                    "metric": "return",
+                    "window": 8,
+                    "op": ">",
+                    "value": 0.019
+                  }
+                ],
+                "target": 1,
+                "join": "all"
+              },
+              {
+                "when": [
+                  {
+                    "metric": "return",
+                    "window": 8,
+                    "op": "<",
+                    "value": -0.023
+                  }
+                ],
+                "target": -1,
+                "join": "all"
+              },
+              {
+                "when": [
+                  {
+                    "metric": "return",
+                    "window": 8,
+                    "op": "<",
+                    "value": 0.004
+                  },
+                  {
+                    "metric": "pos",
+                    "op": ">",
+                    "value": 0
+                  }
+                ],
+                "target": 0,
+                "join": "all"
+              },
+              {
+                "when": [
+                  {
+                    "metric": "return",
+                    "window": 8,
+                    "op": ">",
+                    "value": -0.004
+                  },
+                  {
+                    "metric": "pos",
+                    "op": "<",
+                    "value": 0
+                  }
+                ],
+                "target": 0,
+                "join": "all"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "forge",
+      "label": "The Liquidity Scout",
+      "thesis": "Uses relative volume and a volatility ceiling to keep trend exposure out of thin, turbulent bars.",
+      "squad": {
+        "name": "The Liquidity Scout",
+        "sleeves": [
+          {
+            "weight": 1,
+            "otherwise": "hold",
+            "rules": [
+              {
+                "when": [
+                  {
+                    "metric": "rel_volume",
+                    "window": 20,
+                    "op": "<",
+                    "value": 0.7
+                  },
+                  {
+                    "metric": "volatility",
+                    "window": 20,
+                    "op": ">",
+                    "value": 0.022
+                  }
+                ],
+                "target": 0,
+                "join": "any"
+              },
+              {
+                "when": [
+                  {
+                    "metric": "return",
+                    "window": 15,
+                    "op": ">",
+                    "value": 0.018
+                  }
+                ],
+                "target": 0.35,
+                "join": "all"
+              },
+              {
+                "when": [
+                  {
+                    "metric": "return",
+                    "window": 15,
+                    "op": "<",
+                    "value": -0.005
+                  }
+                ],
+                "target": 0,
+                "join": "all"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "forge",
+      "label": "The Crash Warden",
+      "thesis": "Directional protection during high volatility, with reduced long exposure otherwise.",
+      "squad": {
+        "name": "The Crash Warden",
+        "sleeves": [
+          {
+            "weight": 1,
+            "otherwise": "cash",
+            "rules": [
+              {
+                "when": [
+                  {
+                    "metric": "return",
+                    "window": 5,
+                    "op": "<",
+                    "value": -0.035
+                  },
+                  {
+                    "metric": "volatility",
+                    "window": 10,
+                    "op": ">",
+                    "value": 0.018
+                  }
+                ],
+                "target": -0.9,
+                "join": "all"
+              },
+              {
+                "when": [
+                  {
+                    "metric": "volatility",
+                    "window": 10,
+                    "op": ">",
+                    "value": 0.04
+                  }
+                ],
+                "target": 0,
+                "join": "all"
+              },
+              {
+                "when": [
+                  {
+                    "metric": "return",
+                    "window": 8,
+                    "op": ">",
+                    "value": 0.012
+                  }
+                ],
+                "target": 0.7,
+                "join": "all"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "forge",
+      "label": "The Rebound Keeper",
+      "thesis": "Waits for a short reversal inside a liquid, low-volatility window, then exits as RSI recovers.",
+      "squad": {
+        "name": "The Rebound Keeper",
+        "sleeves": [
+          {
+            "weight": 1,
+            "otherwise": "hold",
+            "rules": [
+              {
+                "when": [
+                  {
+                    "metric": "rel_volume",
+                    "window": 20,
+                    "op": "<",
+                    "value": 0.75
+                  },
+                  {
+                    "metric": "volatility",
+                    "window": 20,
+                    "op": ">",
+                    "value": 0.019
+                  }
+                ],
+                "target": 0,
+                "join": "any"
+              },
+              {
+                "when": [
+                  {
+                    "metric": "rsi",
+                    "window": 10,
+                    "op": "<",
+                    "value": 52
+                  },
+                  {
+                    "metric": "return",
+                    "window": 3,
+                    "op": ">",
+                    "value": 0.003
+                  }
+                ],
+                "target": 0.25,
+                "join": "all"
+              },
+              {
+                "when": [
+                  {
+                    "metric": "rsi",
+                    "window": 10,
+                    "op": ">",
+                    "value": 63
+                  }
+                ],
+                "target": 0,
                 "join": "all"
               }
             ]

@@ -6,7 +6,7 @@ const legacy=Object.freeze({
 });
 const extended=Object.freeze({
  fields:Object.freeze(['open','high','low',...legacy.fields,'volume']),
- indicators:Object.freeze([...legacy.indicators,'volume_sma'])
+ indicators:Object.freeze([...legacy.indicators,'volume_sma','rel_volume'])
 });
 const measurementGroups=({ohlcv=true}={})=>ohlcv?extended:legacy;
 const WINDOW_MIN=2, WINDOW_MAX=20;

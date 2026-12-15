@@ -1,5 +1,11 @@
 # Changelog
 
+## R4.5.5: Benchmark transparency and sharing
+
+- Rival inspection separates five pending provider slots from the hand-authored squads actually played. No provider sampling or model results are claimed without a capture.
+- Two volume-aware G2 rivals can be cloned in Forge. Daily and arcade G1 keep their prior rosters.
+- Share-card loading, X captions and touch controls are verified at phone widths.
+
 ## R4.5.4: OHLCV in the Arena
 
 - Daily R4 and archived arcade Gauntlet run volume rules end to end using deterministic synthetic candle and volume proxies, without changing historical closes or fees. Archived R2/R3 ghosts retain their original rules.
