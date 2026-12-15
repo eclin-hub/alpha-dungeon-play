@@ -1,0 +1,1845 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="dark"><meta name="description" content="Un donjon tactique pour éprouver tes stratégies sur des marchés fictifs."><title>Alpha Dungeon · Le donjon des cendres</title>
+<style>
+:root{color-scheme:dark;--bg:#0e0b13;--panel:#1b1423;--line:#4e3b51;--text:#fbefe0;--muted:#cbbbcb;--gold:#ffcb83;--green:#99e6ce;--red:#ffaaa3;--boss:#ffba76;font: 16px/1.5 system-ui,sans-serif}
+*,*::before,*::after{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;color:var(--text);background:radial-gradient(ellipse at 42% 0,#35213a 0,transparent 58%),var(--bg)}h1,h2,h3,p{margin:0}main{max-width:1370px;margin:auto;padding:21px clamp(12px,3.8vw,52px) 40px}header{display:flex;justify-content:space-between;align-items:end;gap:12px;padding:0 0 16px}.cap,.badge,.kicker,legend{font:800 .85rem/1.3 system-ui,sans-serif;letter-spacing:.13em;text-transform:uppercase}.kicker,.cap,legend{color:var(--gold)}h1,h2,h3{font-family:Georgia,serif}h1{font-size:clamp(2.6rem,6.2vw,5.25rem);line-height:.96;letter-spacing:-.06em}h1 em{color:var(--gold);font-style:normal}header p{color:var(--muted);margin:7px 0 0}.badge{display:inline-block;padding:6px 9px;border:1px solid #816264;background:#18111d;color:#ffe4b9;border-radius:4px;white-space:nowrap}button,input,select,textarea,.download{font:inherit;color:var(--text);background:#20182a;border:1px solid #745970;min-height:44px;border-radius:6px;padding:7px 11px}button,.download{cursor:pointer;font-weight:750}.download{display:inline-flex;align-items:center;text-decoration:none}.download:hover{border-color:var(--gold)}button:not(:disabled):hover{filter:brightness(1.17);border-color:var(--gold)}button:disabled{opacity:.55;cursor:default}:focus-visible{outline:2px solid #b5ffe6;outline-offset:3px}input,select,textarea{width:100%;min-width:0}textarea{resize:vertical;min-height:105px}summary{cursor:pointer;padding:9px 0;color:#ffe9ca;font-weight:700}
+.layout{display:grid;grid-template-columns:minmax(0,1.67fr) minmax(0,1fr);gap:16px;align-items:start}.frame{border:1px solid #664d62;border-radius:13px;background:linear-gradient(145deg,#261a2a,#15101d 67%);min-width:0;box-shadow:0 16px 38px #09070e6b;overflow:hidden}.map{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin:0 0 13px}.map button{display:flex;align-items:center;text-align:left;gap:8px;min-width:0;background:#211728;padding:8px 10px}.map small{margin-left:auto;color:var(--muted);font-size:.875rem}.map .mark{color:var(--gold);font-size:1.26rem}.map [aria-current]{background:#432d31;border-color:var(--gold)}.map button .ok{color:var(--green)}.map button .ko{color:var(--red)}
+.stage{height:clamp(310px,38vw,505px);overflow:hidden;position:relative;isolation:isolate;background:#271629 radial-gradient(ellipse at 51% 47%,#874d38,#251529 62%,#120c19)}.stage::before,.stage::after{content:"";position:absolute;inset:0;z-index:-1}.stage::before{background:url("arena.webp") center 48%/cover;filter:saturate(.88) contrast(1.11)}.stage[data-room="toll"]::before{filter:sepia(.3) saturate(1.3) contrast(1.15)}.stage[data-room="rift"]::before{filter:hue-rotate(35deg) saturate(.72) contrast(1.14)}.stage[data-room="lab"]::before{filter:hue-rotate(118deg) saturate(.7) contrast(1.12)}.stage::after{background:linear-gradient(0deg,#0d0915,transparent 46%,#120c203f 71%,#170e20d6),radial-gradient(ellipse at 50% 49%,transparent,#110a235e 86%);border:1px solid #c186584d}.stage .top{position:absolute;top:12px;left:12px;right:12px;display:flex;justify-content:space-between;gap:6px;z-index:2}.stage .top .badge{white-space:normal}.creatures{position:absolute;width:100%;height:auto;bottom:2%;left:0;overflow:visible}.rank{filter:drop-shadow(0 10px 6px #050309);transition:opacity .25s}.rank use{transition:filter .25s}.boss{transform-box:fill-box;transform-origin:center;filter:drop-shadow(0 0 12px var(--boss)) drop-shadow(0 12px 9px #0e080d)}.boss .core{fill:var(--boss);animation:pulse 2.4s ease-in-out infinite}.stage.running .rank{animation:lunge 1s ease-in-out both}.stage.running .boss{animation:impact 1s ease-in-out both}.stage.running .slash{animation:cut 1s ease-in both}.stage.won .boss,.stage.lost .rank{opacity:.46}.slash{opacity:0;stroke:#fff1b1;filter:drop-shadow(0 0 9px #ff9a49)}.embers{position:absolute;inset:18% 0 0;pointer-events:none}.embers i{position:absolute;bottom:18%;left:var(--x);width:3px;height:3px;background:#ffe19b;border-radius:50%;box-shadow:0 0 9px 2px #f28943;animation:ember var(--d) linear infinite;animation-delay:var(--delay)}@keyframes pulse{50%{opacity:.52}}@keyframes ember{0%{transform:translate(0,0);opacity:0}35%{opacity:.73}100%{transform:translate(24px,-140px);opacity:0}}@keyframes lunge{42%{transform:translate(48px,-6px)}71%{transform:translate(33px,0)}}@keyframes impact{53%{transform:rotate(5deg) translateX(14px);opacity:.63}}@keyframes cut{37%,77%{opacity:0}51%{opacity:.8}}
+.room{position:relative;margin:-18px 0 0;padding:12px clamp(12px,2.4vw,25px) 19px;background:linear-gradient(transparent,#1a111e 26%);z-index:1}.room h2{font-size:clamp(1.65rem,4vw,2.65rem);line-height:1.04}.room p,.muted{color:var(--muted)}.battlebar{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;align-items:center}.primary{background:linear-gradient(180deg,#ffdf9a,#da9354);color:#28131c;border:1px solid #fff0b2;box-shadow:0 4px 15px #e7a14d29}.progress{font-size:.875rem;color:var(--muted);margin-left:auto}.content{padding:0 clamp(12px,2.4vw,25px) 20px}.summary{padding:12px;border:1px solid #604b60;border-radius:8px;background:#140f1b}.summary .ok{color:var(--green)}.summary .ko{color:var(--red)}.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:8px 0}.stats div{padding:7px;background:#211829;border:1px solid #48364b;border-radius:5px}.stats span,.hint,.tagline{font-size:.875rem;color:var(--muted)}.stats span,.stats strong{display:block}.stats strong{font-variant-numeric:tabular-nums;font-size:clamp(.85rem,2.6vw,1.22rem);overflow-wrap:anywhere}.chart{width:100%;height:100px;background:#130e19;border-radius:4px;display:block}.key{font-size:.875rem;margin:5px 0}.key span{color:var(--green)}.key i{color:#d7b4e8;font-style:normal}.relic{margin-top:11px;background:linear-gradient(110deg,#3b282d,#23162b);border:1px solid #73573f;border-radius:8px;padding:10px 12px}.relic.win{border-color:#ce995a}.relic h3{font-size:1.25rem;color:#ffe2ae}.relic button{margin-top:8px}.compare{margin-top:6px;color:#ffe6bf}
+.sidebar{padding:14px}.sidebar h2{font-size:1.78rem;line-height:1.1;margin:2px 0 4px}.cards{display:grid;gap:8px;margin-top:9px}fieldset{margin:0;padding:8px 10px 10px;border:1px solid #624b65;min-width:0;border-radius:8px;background:linear-gradient(155deg,#302138,#1b1524);position:relative}legend{padding:0 5px}label{display:block;color:#ede0ec;font-weight:650;font-size:.875rem;margin-bottom:3px}.fields{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,.47fr);gap:6px;align-items:end}.cards select,.cards input{padding:5px}.cards code{overflow-wrap:anywhere}.sidebar .tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:9px}.sidebar .tools button{padding:6px 9px}.remove{background:transparent;min-height:44px;margin-top:5px}.lessonList{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.lessonList span{background:#3a2730;border:1px solid #745643;padding:4px 7px;border-radius:5px;font-size:.875rem}.error{color:var(--red);font-weight:650}.method{padding:0 10px;margin-top:12px;color:var(--muted)}.method p{margin-bottom:9px}.members{margin:5px 0;padding-left:22px}
+@media(max-width:850px){.layout{grid-template-columns:1fr}.sidebar{grid-row:2}.stage{height:clamp(260px,65vw,455px)}}@media(max-width:540px){main{padding-top:13px}header{display:block}header .badge{margin-top:7px}header p{font-size:.9rem}.map{gap:4px}.map button{display:grid;grid-template-columns:auto auto;justify-content:space-between;gap:0 4px;padding:4px 5px;font-size:.875rem}.map button .name{grid-column:1/-1;grid-row:2}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.stage .top{left:8px;right:8px;top:9px}.stage .badge{font-size:.76rem}.fields{grid-template-columns:minmax(0,1fr) minmax(0,.72fr)}.fields .strat{grid-column:1/-1}.creatures{width:108%;left:-4%;bottom:4%}.progress{margin-left:0}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* CENDRES — game screen first */
+:root{--bg:#0b0a09;--panel:#12100e;--line:#39312a;--text:#f7ecdc;--muted:#c9b9a7;--gold:#ff916a;--green:#b7e5b7;--red:#ffa991;--boss:#ff8c56;--stencil:ui-monospace,SFMono-Regular,Consolas,monospace}
+body{background:radial-gradient(ellipse at 50% 28%,#221610 0,transparent 58%),#0b0a09}
+main{max-width:1220px;padding:12px clamp(13px,3vw,30px) 30px}
+header{margin:0 0 12px;padding:0 0 12px;display:flex;align-items:center;border-bottom:1px solid #392e25;gap:12px}
+.brand{display:flex;align-items:center;gap:10px;min-width:0}.seal{color:#ff915d;width:34px;height:34px;flex:none;border:1px solid #a55135;display:grid;place-items:center;transform:rotate(45deg);margin:5px 7px;font:1rem/1 var(--stencil)}.seal span{transform:rotate(-45deg)}
+header h1{font:800 clamp(1.05rem,3vw,1.55rem)/1 Georgia,serif;letter-spacing:.015em;text-transform:uppercase;white-space:nowrap}h1 em{color:inherit}.brand .kicker{color:#e48c67;letter-spacing:.18em;font:700 .72rem/1.35 var(--stencil);margin-top:5px}
+.label-sim{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;font:700 .7rem/1.2 var(--stencil);text-transform:uppercase;letter-spacing:.07em;color:#d4beab}.label-sim::before{content:"";width:6px;height:6px;border-radius:50%;background:#df7751}
+.layout{display:block}.frame{background:#12100e;border:1px solid #594235;border-radius:0;box-shadow:none}.arena-frame{position:relative}
+.stage{height:clamp(345px,44vw,520px);border:0;background:#160b0a}
+.stage::before{background:url("eclipse.webp") center 48%/cover,radial-gradient(ellipse at 60% 48%,#b54222 0 12%,#34160e 38%,#100909 73%);filter:none}
+.stage[data-room="toll"]::before{filter:sepia(.15) saturate(.88) hue-rotate(11deg)}
+.stage[data-room="rift"]::before{filter:hue-rotate(332deg) saturate(.69) brightness(.93)}
+.stage[data-room="lab"]::before{filter:hue-rotate(312deg) saturate(.55) brightness(.93)}
+.stage::after{border:0;background:linear-gradient(180deg,#0b0607da 0%,transparent 33%,transparent 69%,#0f0b0af0 100%),linear-gradient(90deg,#0b040958,transparent 48%,#0b040929)}
+.stage .top{top:17px;left:20px;right:20px;align-items:start}.stage .badge{border:0;border-left:2px solid #fa9164;border-radius:0;background:#120d0be8;color:#f5dbc6;padding:8px 11px;font:700 .76rem/1.2 var(--stencil);letter-spacing:.1em}
+.sceneTitle{position:absolute;z-index:2;top:66px;left:clamp(16px,4vw,47px);max-width:72%;pointer-events:none;text-shadow:0 2px 6px #000,0 0 18px #090605}.sceneTitle h2{font:800 clamp(2.35rem,6.6vw,5.5rem)/.87 Georgia,serif;text-transform:uppercase;letter-spacing:-.05em;text-wrap:balance;color:#fff4df;max-width:9ch}.sceneTitle .kicker{font:800 clamp(.7rem,1.5vw,.95rem)/1.2 var(--stencil);letter-spacing:.14em;color:#ffc09c;margin-bottom:8px}
+.sprites{position:absolute;inset:30% 0 0;pointer-events:none}.party{position:absolute;left:8%;bottom:4%;width:35%;height:100%;display:flex;align-items:end;justify-content:center;transform-origin:70% 90%}.fighter{position:absolute;bottom:0;left:8%;width:84%;height:98%;object-fit:contain;object-position:center bottom;filter:drop-shadow(0 13px 10px #080305) drop-shadow(0 1px 3px #f07b4f44)}.fighter:nth-child(2){left:-19%;height:79%;width:67%;filter:drop-shadow(0 10px 6px #080305) sepia(.35) saturate(.68)}.fighter:nth-child(3){left:40%;height:85%;width:70%;filter:drop-shadow(0 10px 6px #080305) sepia(.35) hue-rotate(341deg)}.fighter:first-child{z-index:1}.nemesis{position:absolute;bottom:2.5%;right:5.5%;width:47%;height:104%;object-fit:contain;object-position:center bottom;filter:drop-shadow(0 13px 12px #080305) drop-shadow(0 0 13px #fa4f3240);transform-origin:42% 88%}
+.stage.won .nemesis,.stage.lost .party{opacity:.48;filter:grayscale(.4)}.stage.running .party{animation:thrust 950ms cubic-bezier(.27,.64,.26,.95) both}.stage.running .nemesis{animation:strike 950ms ease both}.stage.running .impact{animation:blade 950ms ease both}.impact{position:absolute;top:64%;left:44%;width:21%;height:3px;transform:rotate(-31deg);background:#fffad1;box-shadow:0 0 13px 4px #ff7645;opacity:0}
+@keyframes thrust{46%{transform:translateX(33%) translateY(-2%) rotate(-1deg)}65%{transform:translateX(24%)}}@keyframes strike{48%{transform:translateX(-4%)}56%{transform:translateX(5%) rotate(5deg)}}@keyframes blade{40%,70%{opacity:0}51%{opacity:1}}
+.room{margin:0;display:grid;grid-template-columns: minmax(0,1fr) auto;align-items:center;gap:6px 12px;padding:12px 17px;background:#1a120f;border-top:1px solid #634135}.room p{font-size:.875rem;line-height:1.35}.room .error{grid-column:1/-1}.room .error:empty{display:none}.objective{color:#f9ccaa!important;font:700 .78rem/1.25 var(--stencil);margin-bottom:5px}.battlebar{padding:0;margin:0;display:flex;gap:6px;justify-content:end}.battlebar button{font:800 .77rem/1.15 var(--stencil);text-transform:uppercase;letter-spacing:.015em;white-space:nowrap}
+button,input,select,textarea,.download{border-radius:0;border-color:#554138;background:#211713}.primary{background:#f68655;color:#1c0c06;border:1px solid #fba980;box-shadow:none;padding-inline:16px}.primary::before{content:"✦";margin-right:8px}.secondary{background:#181210;color:#f5dfc9}.progress{font-family:var(--stencil);margin-left:0;font-size:.74rem;align-self:center}
+.map-block{margin-top:12px}.map-title{display:flex;justify-content:space-between;font:750 .72rem/1.35 var(--stencil);text-transform:uppercase;letter-spacing:.13em;color:#d5b9a3;margin:0 0 5px}
+.map{margin:0;gap:6px}.map button{background:#15100e;border-color:#49372e;font:750 .87rem/1.15 var(--stencil);gap:8px;padding:7px 10px;min-height:44px}.map button[aria-current]{background:#352016;border-color:#da7d51;box-shadow:inset 0 -2px #e28254}.map .mark{color:#f28b62}
+.content{padding:0}.content:not([hidden]){border-top:1px solid #4d362d;padding:13px 17px}.summary,.relic,.stats div{border-radius:0;border-color:#52372d;background:#18110e}.relic{background:#291a14}.relic.win{border-color:#b96543}.relic h3{color:#ffd2af}.chart{background:#120d0b}.stats div{background:#211814}
+dialog{background:#15100d;color:var(--text);border:1px solid #9a6047;max-width:min(660px,calc(100vw - 24px));width:100%;max-height:calc(100dvh - 26px);padding:0;overscroll-behavior:contain}.forge-close{float:right;margin-left:10px}dialog::backdrop{background:#080604d9;backdrop-filter:blur(4px)}dialog .sidebar{padding:16px}.sidebar fieldset{background:#221813;border-color:#634836;border-radius:0}.sidebar .tools{align-items:center}.lessonList span{background:#39241b;border-radius:0}.method{margin-top:9px;padding:0}.method summary{color:#cdb4a0;font-size:.86rem}
+@media(min-width:851px){.room{padding:13px 18px}}
+@media(max-width:650px){main{padding-top:9px}header{margin-bottom:8px;padding-bottom:8px}.seal{width:24px;height:24px;margin:4px 5px}.brand{gap:7px}header h1{white-space:normal}.brand .kicker{font-size:.62rem}.label-sim{font-size:.62rem;letter-spacing:0}.stage{height:clamp(305px,88vw,440px)}.stage .top{top:10px;left:11px;right:11px}.stage .top .badge{font-size:.65rem}.sceneTitle{top:52px;left:15px}.sceneTitle h2{font-size:clamp(2rem,10vw,3.8rem)}.sprites{inset:42% 0 0}.party{left:1%;width:47%;bottom:6%}.nemesis{right:1%;width:55%;bottom:5%;height:102%}.room{grid-template-columns:minmax(0,1fr);padding:9px 10px 10px}.room p:not(.objective):not(.error){display:none}.room .objective{margin:0}.battlebar{justify-content:start;flex-wrap:wrap;width:100%}.battlebar .primary{flex:1;padding-inline:9px}.map button{grid-template-columns:auto auto;gap:0 3px;padding:4px 5px;font-size:.75rem}.map small{font-size:.7rem}.map .mark{font-size:1.02rem}.map-title{font-size:.66rem}.map-block{margin-top:8px}.content:not([hidden]){padding:10px}}
+@media(prefers-reduced-motion:reduce){.stage *,.stage *::after{animation:none!important;transition:none!important}}
+
+.fighter:first-child{height:81%}
+@media(max-width:650px){.fighter:first-child{height:75%}}
+.duel-trigger{background:#251710;color:#ffe1ca;border-color:#bf6b45;text-transform:uppercase;letter-spacing:.07em;font:750 .73rem/1.1 var(--stencil);white-space:nowrap;min-height:44px}
+.duel-strip{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:0 0 8px;padding:8px 11px;background:#23150f;border:1px solid #794a34}
+.duel-strip .kicker{font-size:.66rem}.duel-strip p{color:var(--muted);font-size:.78rem}.duel-strip button{font-size:.76rem;white-space:nowrap}.duel-share{border-top:1px solid #6b4230;margin-top:8px;padding-top:8px;display:flex;align-items:center;justify-content:space-between;gap:8px}.duel-share p{font-weight:750;color:#ffd2af}
+.duel-row{display:flex;gap:7px;margin:5px 0 7px}.duel-row button{white-space:nowrap}.replay form{max-width:435px}.replay form label{display:none}.replay input{min-width:0}
+button#buildFirst{border-color:#b67850;color:#ffe1c1}
+.no-code{margin:8px 7px 0 0;color:#ffe2c9;border-color:#a56847}
+.workshop .muted{margin:4px 0 10px}.builder-rules{display:grid;gap:7px}.builder-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.builder-tools{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:end;gap:8px;margin:9px 0}.builder-tools [hidden]{display:none}.builder-cash input{max-width:100px}.builder-cash .hint{margin-top:4px}.rule-preview{background:#2b1b14;border:1px solid #815237;padding:9px 10px;margin:10px 0}.rule-preview p{color:#fff1de}.builder-actions{position:sticky;bottom:0;background:#15100d;padding:6px 0}.builder-actions .primary{min-height:44px;width:100%}.builder-actions .error:empty{display:none}
+@media(max-width:650px){.battlebar #buildFirst{flex:1}.battlebar #goSquad{flex:1}.battlebar button{font-size:.68rem}.builder-fields{grid-template-columns:minmax(0,1fr) minmax(0,.66fr)}.builder-tools{grid-template-columns:1fr}}
+.codex .book-tabs,.book-filter{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:9px 0}.book-filter{grid-template-columns:minmax(0,1.45fr) minmax(0,1fr)}.book-tabs button{font:800 .85rem/1.05 var(--stencil);padding:5px 3px}.book-tabs button[aria-pressed=true]{border-color:#e39161;background:#3e2518;color:#ffe1c1}.book-card{padding:10px;border:1px solid #654735;background:#211610}.book-card h3{margin:2px 0;font-size:1.13rem}.book-card .kicker{font-size:.72rem}.book-card p{color:#e0cabb}.book-card code{display:block;color:#ffbc93;font-size:.88rem;overflow-wrap:anywhere;margin-top:5px}.book-list{display:grid;gap:6px;margin-top:8px}.book-card input{margin-top:5px}.book-card button{font-size:.82rem}.book-foot,.indicator-help{margin-top:6px}.workshop .builder-rules{margin-top:8px}#openBook{border-color:#b67850}
+.codex .book-tabs{grid-template-columns:repeat(4,minmax(0,1fr))}.book-card a{color:#ffd2af}.book-card .hint{font-size:.8rem}#bookMore{margin-top:7px;width:100%}.score-card{border-top:1px solid #684738;padding-top:10px;margin-top:12px}.score-card img{width:100%;height:auto;display:block;margin:6px 0;border:1px solid #674534}.score-card .tools{margin:5px 0}
+@media(max-width:650px){.codex .book-tabs button{font-size:.69rem}}
+
+/* ORDEAL / arcade console, no webfonts or external runtime */
+:root{--bg:#0e100e;--panel:#161916;--line:#343832;--text:#f4efe4;--muted:#a9ada1;--gold:#ff684a;--green:#caf08a;--red:#ffa587;--mono:ui-monospace,SFMono-Regular,Consolas,monospace}
+body{background:#0e100e;color:var(--text);font:16px/1.45 system-ui,sans-serif}
+main{width:min(1120px,100%);padding:16px clamp(13px,3vw,36px) 25px}
+.mast{display:flex;align-items:center;justify-content:space-between;margin:0 0 15px;padding:0 0 12px;border-bottom:1px solid var(--line);gap:10px}
+.wordmark,.mast-tools{display:flex;align-items:center;gap:12px}
+.brand-mark{width:34px;height:34px;color:var(--gold);flex:none}.brand-mark svg{display:block;width:100%}
+.mast h1{font:900 1.07rem/.91 system-ui,sans-serif;letter-spacing:-.065em;white-space:nowrap}.mast h1 span{display:block;font-weight:650;letter-spacing:.04em;font-size:.65rem;margin-top:3px}
+.sim-label{font:700 .66rem/1 var(--mono);letter-spacing:.08em;color:var(--muted);white-space:nowrap}.sim-label i{display:inline-block;width:6px;height:6px;background:#a5bb8a;margin:0 4px 1px 0}
+.duel-trigger{background:#1b201a;color:var(--text);border-color:#42483d;min-height:44px;padding-inline:15px;letter-spacing:.025em}
+.frame{border:1px solid #41463d;background:#131613}.arena-frame{box-shadow:0 24px 80px #0005}
+.stage{height:clamp(345px,44.5vw,489px);background:#121512;font-family:var(--mono)}
+.stage::before,.stage[data-room]::before{background:#131613 url("ordeal-bg.svg") 65% center/cover no-repeat;filter:none}
+.stage[data-room="rift"]::before{filter:saturate(.38)}
+.stage[data-room="lab"]::before{filter:hue-rotate(43deg) saturate(.72)}
+.stage::after{border:0;background:linear-gradient(90deg,#0d100de0 0%,#11141080 28%,transparent 62%),linear-gradient(0deg,#0c100ddc,transparent 35%);pointer-events:none}
+.stage .top{top:17px;left:20px;right:20px}.stage .top .badge{background:#121512;border:1px solid #464d41;color:#efe9dc;border-radius:0;font:700 .67rem/1.15 var(--mono);letter-spacing:.06em;padding:8px 10px}
+.stage #battleState{color:#fbe2d7;border-color:#805143}.stage.won #battleState{border-color:#76964e;color:#daf7ab}.stage.running #battleState{border-color:var(--gold);color:var(--gold)}
+.sceneTitle{top:22%;left:clamp(22px,6.1vw,65px);max-width:50%;text-shadow:none}.sceneTitle h2{font:950 clamp(3rem,8.35vw,6.7rem)/.83 system-ui,sans-serif;letter-spacing:-.101em;color:#f5efe3;text-transform:uppercase;max-width:11ch;text-wrap:pretty;overflow-wrap:normal}.sceneTitle .kicker{color:#ff896f;letter-spacing:.14em;font:750 clamp(.58rem,1.1vw,.77rem)/1.3 var(--mono);margin-bottom:13px}
+.sprites{inset:23% 0 13%}.party{left:34%;bottom:0;width:22%;height:100%;transform-origin:70% 94%}.fighter:first-child{width:100%;left:0;height:78%;filter:drop-shadow(0 11px 8px #000b)}.nemesis{right:11%;bottom:0;width:32%;height:102%;filter:drop-shadow(0 13px 10px #080708) drop-shadow(0 0 17px #e8653633);animation:ordeal-idle 5s ease-in-out infinite}.impact{left:50%;top:58%;width:18%;transform:rotate(-25deg);height:3px;background:#f7ede0;box-shadow:0 0 14px 4px #ff684a}
+.stage.running .party{animation:ordeal-lunge 1450ms linear both}.stage.running .nemesis{animation:ordeal-hit 1450ms ease both}.stage.running .impact{animation:ordeal-flash 1450ms ease both}.stage.won .nemesis,.stage.lost .party{opacity:.55}
+@keyframes ordeal-idle{50%{transform:translateY(-8px)}}@keyframes ordeal-lunge{0%,100%{transform:none}17%{transform:translateX(-11%) rotate(-5deg)}36%{transform:translateX(43%) rotate(9deg)}54%{transform:translateX(25%)}71%{transform:translateX(45%) rotate(-6deg)}83%{transform:translateX(29%)}}@keyframes ordeal-hit{38%,73%{transform:translateX(7%) rotate(3deg);filter:brightness(1.75)}50%,100%{transform:none}}@keyframes ordeal-flash{0%,29%,47%,60%,80%,100%{opacity:0}37%,71%{opacity:.9}}
+.live-tape{display:flex;align-items:center;position:absolute;bottom:15px;left:20px;right:20px;gap:14px;color:#b5bbad;font:700 .68rem/1.1 var(--mono);font-variant-numeric:tabular-nums}.live-tape>div{display:grid;gap:4px;min-width:110px}.live-tape strong{color:#f4efe4;font-size:1.04rem}.live-tape svg{min-width:10px;width:100%;max-width:285px;height:29px;opacity:.87}.live-tape path{fill:none;stroke:#e88064;stroke-width:1.3;vector-effect:non-scaling-stroke}.live-tape>span{margin-left:auto;white-space:nowrap}.stage-timer{position:absolute;height:2px;inset:auto 0 0;background:#363c34}.stage-timer i{display:block;height:100%;width:0;background:var(--gold)}
+.command.room{display:block;background:#191d18;margin:0;padding:16px clamp(12px,2.4vw,25px) 12px;border-top:1px solid #393e35}.command label{font:800 .77rem/1.2 var(--mono);letter-spacing:.14em;color:#eee9dc;margin-bottom:8px}.micro-index{color:var(--gold);margin-right:5px}.command-line{position:relative;display:grid;grid-template-columns:1fr auto;gap:8px}.prompt-glyph{pointer-events:none;position:absolute;left:13px;top:50%;transform:translateY(-53%);color:var(--gold);font:1.7rem/1 var(--mono)}.command input{padding:10px 12px 10px 33px;background:#101310;border:1px solid #4f594b;border-radius:0;color:#f6f1e5;font:500 1rem/1.3 var(--mono);min-height:51px;scroll-margin-block:14px}.command input::placeholder{color:#a1a99a}.command input:focus{border-color:#ff876c;outline-offset:1px}.command .primary{padding:0 21px;color:#150e09;background:#ff684a;border:1px solid #ff886e;font:850 .93rem/1 system-ui,sans-serif;min-height:51px;letter-spacing:-.015em;white-space:nowrap}.command .primary::before{content:none}.command-foot{display:flex;align-items:center;justify-content:space-between;gap:9px;margin-top:4px}.room .command-foot p{display:block;color:#b7beaf;font-size:.82rem}.command-foot button{background:transparent;border:0;padding:0 1px;min-height:36px;font-size:.77rem;font-weight:750;color:#efc0b4;text-decoration:underline;text-underline-offset:3px;white-space:nowrap;filter:none!important}.command .error{margin:4px 0 1px;color:#ffad98;font-size:.91rem}
+.arena-tools{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 16px;border-top:1px solid #353d34;background:#121612}.arena-tools .objective{color:#f1e7d9!important;margin:0;font-weight:650}.arena-tools #desc{display:none}.arena-tools #next{background:#282f26;font:750 .75rem/1.1 var(--mono);border-color:#495143}
+.map-block{margin-top:16px}.map-title{color:#aeb6a8;font:750 .71rem/1.3 var(--mono);letter-spacing:.09em}.map-title b{color:var(--gold)}.map button{background:#151915;border-color:#383f36;font-family:var(--mono)}.map button[aria-current]{background:#252b22;border-color:#9c7357;box-shadow:inset 0 -2px #ff684a}
+.map .mark{color:#ff7959}.map small{color:#b9c1b2}
+.content:not([hidden]){border-color:#41483e;padding:16px}.summary,.relic,.stats div,.chart{background:#141914;border-color:#394538}.relic.win{border-color:#6e8e4d}.summary h3,.relic h3{font:850 clamp(1.36rem,3vw,2.15rem)/1.06 system-ui,sans-serif;letter-spacing:-.045em}.relic h3,.compare{color:#f5ecd9}.stats div{padding:9px}.stats strong{font-family:var(--mono)}.chart{height:96px}.key i,.method summary{color:#bec6b8}.duel-strip{background:#1d211a;border-color:#4b5445}.duel-share p{color:#efe1d3}.duel-share{border-color:#42493e}dialog{background:#181d17;border-color:#66705f}
+:focus-visible{outline:2px solid #ccf695;outline-offset:3px}
+@media(min-width:1050px){.sceneTitle h2{max-width:8ch}}
+@media(max-width:650px){main{padding-top:12px}.mast{padding-bottom:8px;margin-bottom:9px}.mast-tools{gap:7px}.brand-mark{width:30px;height:30px}.mast .sim-label{font-size:.54rem;letter-spacing:0}.duel-trigger{font-size:.68rem;padding-inline:7px}.stage{height:clamp(294px,88vw,378px)}.stage::after{background:linear-gradient(90deg,#0e100de0,transparent 80%),linear-gradient(0deg,#0e100de0,transparent 30%)}.stage .top{top:10px;left:10px;right:10px}.stage .top .badge{font-size:.59rem;padding:6px 7px}.sceneTitle{top:20%;left:14px;max-width:68%}.sceneTitle h2{font-size:clamp(2.48rem,12.2vw,4.2rem)}.sceneTitle .kicker{margin-bottom:7px;letter-spacing:.07em}.sprites{inset:33% 0 10%}.party{left:19%;width:31%;bottom:0}.fighter:first-child{width:100%;height:75%}.nemesis{right:3%;width:51%;height:88%;bottom:0}.live-tape{bottom:9px;left:10px;right:10px;gap:7px;font-size:.59rem}.live-tape>div{min-width:82px}.live-tape strong{font-size:.92rem}.live-tape svg{height:21px}.command.room{padding:11px 10px 8px}.command-line{gap:5px}.command .primary{padding:0 9px;font-size:.82rem}.command input{padding-left:23px}.prompt-glyph{left:7px}.command-foot{gap:4px}.room .command-foot p{font-size:.74rem;line-height:1.23}.command-foot button{font-size:.68rem;min-height:44px}.arena-tools{padding:7px 10px}.map-block{margin-top:12px}.map button{padding:5px;font-size:.72rem}.map-title .progress{font-size:.66rem}}
+@media(max-width:345px){.mast .sim-label{display:none}.command .primary{padding-inline:7px}.stage .top .badge{font-size:.55rem}}
+@media(prefers-reduced-motion:reduce){.stage *,.stage *::after{animation:none!important;transition:none!important}}
+.sceneTitle h2{letter-spacing:-.083em}
+@media(min-width:651px){.party{left:37%}}
+@media(max-width:650px){.sceneTitle h2{letter-spacing:-.075em}.command.room .command-foot p#cmdHint{display:block}.map-title{letter-spacing:.045em}.map-title>span:first-child{white-space:nowrap}.map-title .progress{text-align:right}}
+
+/* Four fights, four visual grammars. The replay clock is the only scene clock. */
+main{--accent:#ff684a;--glow:#ffa083;--tint:#291b17}
+main[data-room=toll]{--accent:#ffb144;--glow:#ffe1a0;--tint:#2d2417}
+main[data-room=rift]{--accent:#79e3ed;--glow:#c2faff;--tint:#172729}
+main[data-room=lab]{--accent:#d1a5ff;--glow:#eed5ff;--tint:#251c30}
+.stage[data-room=gate]::before{background-image:url("ordeal-bg.svg")}
+.stage[data-room=toll]::before{background-image:url("ordeal-toll.svg");filter:none}
+.stage[data-room=rift]::before{background-image:url("ordeal-rift.svg");filter:none}
+.stage[data-room=lab]::before{background-image:url("ordeal-lab.svg");filter:none}
+.stage::after{background:linear-gradient(90deg,#0d100df2 0%,#11141091 32%,transparent 68%),linear-gradient(0deg,#0d100df2,transparent 37%)}
+.stage .sceneTitle h2{max-width:9ch}
+.stage[data-room=toll] .sceneTitle h2{font-size:clamp(2.15rem,6.65vw,5.6rem);max-width:12ch}
+.sceneTitle .kicker,.room-weather,.prompt-glyph,.micro-index,.map-title b,.map .mark{color:var(--glow)}
+.room-weather{margin-top:15px;text-transform:uppercase;max-width:26ch;font:700 .73rem/1.3 var(--mono);letter-spacing:.085em}
+.stage #battleState{border-color:var(--accent)}
+.command .primary{background:var(--accent);border-color:var(--glow)}
+.map button[aria-current]{background:var(--tint);box-shadow:inset 0 -2px var(--accent);border-color:var(--accent)}
+.stage-timer i{background:var(--accent)}
+.live-tape path{stroke:var(--accent)}
+.live-tape path#liveBenchmark{stroke:#f6e4ff;stroke-dasharray:3 4;opacity:.75}
+.live-tape svg{max-width:240px}
+.live-tape{pointer-events:none}
+.stage[data-room=toll] .room-boss{animation:weight 3.2s cubic-bezier(.36,.09,.26,1) infinite}
+.stage[data-room=rift] .room-boss{animation:breach 3.8s ease-in-out infinite}
+.stage[data-room=lab] .room-boss{animation:mirror 4.7s ease-in-out infinite}
+.room-boss{height:110%;width:41%;right:7.8%;bottom:-1%;object-fit:contain;filter:drop-shadow(0 11px 8px #000b) drop-shadow(0 0 16px color-mix(in srgb,var(--accent) 25%,transparent))}
+.stage[data-room=rift] .room-boss{height:118%;bottom:1%;right:5.5%}
+.stage[data-room=lab] .room-boss{height:111%;right:5%}
+@keyframes weight{40%{transform:translateY(6px)}}
+@keyframes breach{45%{transform:translate(5px,-12px) rotate(3deg)}}
+@keyframes mirror{42%{transform:translateX(-11px) scaleX(.95)}}
+.kinetic{color:var(--accent);position:absolute;inset:0;pointer-events:none;width:100%;height:100%;overflow:hidden}
+.telegraph{opacity:0;transform-box:fill-box;transform-origin:center}
+.stage[data-cue]:not([data-cue=""]) .cue-band{opacity:1;transform:translateY(0)}
+.cue-band{position:absolute;bottom:57px;right:18px;max-width:min(440px,65%);display:flex;align-items:center;gap:8px;opacity:0;transform:translateY(6px);transition:opacity 220ms,transform 220ms;pointer-events:none;padding:6px 9px;background:#101411ec;border-left:2px solid var(--accent);z-index:2}
+.cue-band span{color:var(--glow);font:800 .63rem/1.25 var(--mono);letter-spacing:.08em}
+.cue-band strong{color:#fcf7ed;font:650 .83rem/1.23 system-ui,sans-serif}
+.stage[data-cue=victory] .cue-band{border-color:#b8f493}
+.stage[data-cue=defeat] .cue-band{border-color:#ef977c}
+.stage.running:not([data-reduced])::before{animation:dolly 2500ms cubic-bezier(.24,.66,.27,1) both}
+.stage.running .sceneTitle{opacity:.52;transition:opacity .34s}
+.stage.running .party,.stage.running .nemesis{animation:none}
+.stage.running[data-room=gate] .party{animation:lunge-gate 2480ms cubic-bezier(.22,.63,.24,1) both}
+.stage.running[data-room=toll] .party{animation:lunge-toll 2480ms cubic-bezier(.22,.63,.24,1) both}
+.stage.running[data-room=rift] .party{animation:lunge-rift 2480ms cubic-bezier(.22,.63,.24,1) both}
+.stage.running[data-room=lab] .party{animation:lunge-lab 2480ms cubic-bezier(.22,.63,.24,1) both}
+.stage.running[data-room=toll] .nemesis{animation:attack-toll 2480ms cubic-bezier(.4,.1,.3,1) both}
+.stage.running[data-room=rift] .nemesis{animation:attack-rift 2480ms cubic-bezier(.4,.1,.3,1) both}
+.stage.running[data-room=lab] .nemesis{animation:attack-lab 2480ms cubic-bezier(.4,.1,.3,1) both}
+.stage.running[data-room=gate] .nemesis{animation:attack-gate 2480ms cubic-bezier(.4,.1,.3,1) both}
+.stage.running[data-room=gate] .gate-fx{animation:arc 2480ms ease-out both}
+.stage.running[data-room=toll] .toll-fx{animation:clamp 2480ms ease-out both}
+.stage.running[data-room=toll] .clamp-top{animation:jaw-top 2480ms ease-out both}
+.stage.running[data-room=toll] .clamp-bottom{animation:jaw-bottom 2480ms ease-out both}
+.stage.running[data-room=rift] .rift-fx{animation:fissure 2480ms ease-out both}
+.stage.running[data-room=lab] .lab-fx{animation:refraction 2480ms ease-out both}
+.stage[data-cue=fees] .toll-fx,.stage[data-cue=drawdown] .rift-fx,.stage[data-cue=lead] .lab-fx,.stage[data-cue=trail] .lab-fx{filter:drop-shadow(0 0 5px var(--accent))}
+@keyframes dolly{0%,100%{transform:scale(1)}32%{transform:scale(1.047) translateX(-.6%)}61%{transform:scale(1.074) translateX(-1%)}}
+@keyframes lunge-gate{15%{transform:translateX(-8%) rotate(-5deg)}37%{transform:translateX(48%) rotate(9deg)}51%{transform:translateX(28%)}72%{transform:translateX(39%) rotate(3deg)}}
+@keyframes lunge-toll{18%{transform:translateX(12%)}40%{transform:translateX(26%) scaleY(.88) rotate(-8deg)}58%{transform:translateX(-17%) scaleY(.93)}77%{transform:translateX(26%)}}
+@keyframes lunge-rift{21%{transform:translate(6%,-5%)}44%{transform:translate(47%,-18%) rotate(8deg)}57%{transform:translate(24%,6%) rotate(-8deg)}79%{transform:translate(16%,0)}}
+@keyframes lunge-lab{18%{transform:translateX(-6%) scaleX(.92)}42%{transform:translateX(54%) scaleX(.89)}62%{transform:translateX(29%) scaleX(1.04)}79%{transform:translateX(33%)}}
+@keyframes attack-gate{38%{transform:translateX(8%) rotate(5deg)}65%{transform:translateX(4%) rotate(2deg)}}
+@keyframes attack-toll{23%{transform:translateY(-13%)}43%{transform:translateY(9%) scaleY(.9)}62%{transform:translateY(3%) scaleY(.99)}}
+@keyframes attack-rift{26%{transform:translateY(-16%) rotate(7deg)}46%{transform:translate(-12%,7%) rotate(-11deg)}63%{transform:translate(4%,-6%) rotate(2deg)}}
+@keyframes attack-lab{28%{transform:scaleX(.82) translateX(-8%)}44%{transform:scaleX(-.94) translateX(13%)}62%{transform:scaleX(.91) translateX(-4%)}}
+@keyframes arc{0%,24%,100%{opacity:0;transform:scale(.69) rotate(-20deg)}35%{opacity:.79;transform:scale(1.03)}57%{opacity:0;transform:scale(1.13) rotate(8deg)}}
+@keyframes clamp{0%,20%,89%,100%{opacity:0}32%,59%{opacity:.8}76%{opacity:.26}}
+@keyframes jaw-top{0%,24%,100%{transform:translateY(-34px)}43%,60%{transform:translateY(25px)}}
+@keyframes jaw-bottom{0%,24%,100%{transform:translateY(34px)}43%,60%{transform:translateY(-26px)}}
+@keyframes fissure{0%,25%,100%{opacity:0;transform:scale(.65)}43%{opacity:.82;transform:scale(1.02)}72%{opacity:.12;transform:scale(1.13)}}
+@keyframes refraction{0%,22%,100%{opacity:0;transform:translateX(22%) skewX(9deg)}44%{opacity:.8;transform:translateX(-6%) skewX(-5deg)}71%{opacity:.34;transform:translateX(-16%)}}
+.command-options{display:flex;align-items:center;gap:13px}
+.command-options button{color:#c6cabc;text-decoration:none}.command-options button:hover{text-decoration:underline}
+#goSquad::before{content:"";display:inline-block;width:6px;height:6px;border:1px solid var(--glow);transform:rotate(45deg);margin-right:5px}
+.debrief{margin-top:11px;border-top:1px solid #474f45}.debrief summary{color:#f4efe4;font-size:1rem;padding:11px 3px}.debrief summary span{font-size:.77rem;font-weight:600;color:#b9c3b4;margin-left:8px}
+.debrief-inner{padding:9px 5px 0}.post-actions{display:flex;align-items:center;gap:8px;margin:9px 0 4px;flex-wrap:wrap}
+.post-actions .duel-share{border:0;margin:0;padding:0}
+.post-actions #shareScore,.post-actions #next{background:var(--tint);border-color:var(--accent);color:var(--text)}
+.next-weather,#squadWeather{font:650 .83rem/1.4 system-ui,sans-serif;color:var(--glow);padding:4px 0}
+#memberDetails h4{margin:12px 0 4px}.squad-risk{margin-top:8px;display:grid;gap:5px}.squad-risk p{color:#d8e0d4;font-size:.87rem}.squad-risk .risk-row{border-left:2px solid var(--accent);padding:6px 8px;background:#1f281e}
+@media(max-width:650px){.stage .sceneTitle h2{max-width:11ch}.stage[data-room=toll] .sceneTitle h2{font-size:clamp(1.95rem,10vw,3rem)}.room-weather{margin-top:7px;font-size:.65rem;max-width:20ch}.stage .sprites{inset:37% 0 12%}.room-boss,.stage[data-room=rift] .room-boss,.stage[data-room=lab] .room-boss{width:61%;right:1%;height:97%;bottom:0}.cue-band{bottom:42px;right:7px;max-width:76%;gap:5px;padding:4px 6px}.cue-band span{font-size:.54rem}.cue-band strong{font-size:.72rem}.command-foot{align-items:flex-start;flex-direction:column;gap:0;margin-top:8px}.command-options button{min-height:44px}.command-options{gap:15px}.command.room .command-foot p#cmdHint{font-size:.8rem}}
+@media(prefers-reduced-motion:reduce){.stage::before,.stage::after,.stage *,.stage *::after{animation:none!important;transition:none!important}}
+.stage:not(.running):not(.won):not(.lost) .live-tape{visibility:hidden}
+.fighter#sprite2,.fighter#sprite3{opacity:.68}
+
+/* One tap from a social click to a replay. */
+.mast{margin-bottom:10px}.language-switch{display:flex;border:1px solid #40473c}
+.language-switch button{min-height:44px;background:transparent;border:0;padding:0 10px;font:800 .69rem/1 var(--mono);color:#bfcbba}
+.language-switch button[aria-pressed=true]{color:#fff3ec;background:#343c31}
+.daily-entry{margin:0 0 11px}.daily-entry-head{display:flex;align-items:center;gap:8px;margin-bottom:5px;font:700 .69rem/1.2 var(--mono);font-variant-numeric:tabular-nums;color:#c5cebe}
+.daily-home{min-height:44px;background:none;border:0;color:#ffad98;text-transform:uppercase;letter-spacing:.1em;font:850 .74rem/1 var(--mono);padding:3px 4px 3px 0}
+#dailyCost{margin-left:auto;color:#aab8a7;white-space:nowrap}
+.quick-play{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.quick{border:1px solid #465043;background:#191e18;text-align:left;padding:7px 8px;display:grid;gap:3px;min-height:49px;align-content:center}
+.quick::before{content:none}.quick b{font:800 .9rem/1.05 system-ui,sans-serif;letter-spacing:-.02em;color:#f3f0e5}.quick span{font:600 .68rem/1.09 var(--mono);color:#b4beb0}
+.quick-trend{border-top:2px solid #94bf76}.quick-revert{border-top:2px solid #cfabff}.quick-break{border-top:2px solid #ff9276}
+#dailyEntry[data-today=false] .quick-play{opacity:.9}.replay #startDuel{margin:5px 0 4px}
+#duelStrip{background:#171c17;padding:5px 9px;margin:0 0 7px}.duel-strip #duelRule{font-size:.77rem}#duelStrip button{min-height:44px}
+main[data-room=daily]{--accent:#ff684a;--glow:#ffa083;--tint:#291b17}
+.stage[data-room=daily]::before{background-image:url("ordeal-bg.svg")}.stage[data-room=daily] .nemesis{filter:saturate(.07) brightness(.66)}
+.stage[data-room=daily] .sceneTitle h2{max-width:10ch}.stage[data-room=daily] .sceneTitle .kicker{color:#f5ae9e}
+.stage.running[data-room=daily] .party{animation:lunge-gate 2480ms cubic-bezier(.22,.63,.24,1) both}
+.stage.running[data-room=daily] .nemesis{animation:attack-gate 2480ms cubic-bezier(.4,.1,.3,1) both}
+.stage.running[data-room=daily] .gate-fx{animation:arc 2480ms ease-out both}
+.fee-stamp{position:absolute;right:4%;top:24%;z-index:3;pointer-events:none;color:#fff4d8;font:900 clamp(.66rem,1.9vw,.9rem)/1.2 var(--mono);letter-spacing:.04em}
+.fee-stamp span{display:inline-block;background:#482512;border:1px solid #e2925d;padding:5px 8px;opacity:0}
+.fee-stamp[data-kind=dd] span{background:#432735;border-color:#ffaa9a}
+.daily-reveal{color:#ffb6a2;margin:7px 0;font-weight:650}
+@media(max-width:650px){.mast{margin-bottom:6px}.daily-entry{margin-bottom:8px}.daily-entry-head{margin-bottom:1px}.daily-home{font-size:.67rem}.quick b{font-size:.76rem}.quick span{font-size:.58rem}.quick{padding:6px 6px;min-height:49px}.daily-entry-head{font-size:.61rem}.language-switch button{padding-inline:7px}.stage[data-room=daily]{height:clamp(240px,74vw,328px)}.stage[data-room=daily] .sceneTitle h2{font-size:clamp(2.2rem,10vw,3.8rem)}.stage[data-room=daily] .sprites{inset:34% 0 12%}.fee-stamp{top:26%;right:3%}}
+@media(prefers-reduced-motion:reduce){.fee-stamp span{animation:none!important}}
+
+</style></head>
+<body><main>
+<header class="mast"><div class="wordmark"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 36 36"><path fill="currentColor" d="M18 1 36 18 18 35 0 18Z"/><path fill="#131412" d="M18 7 28 26h-5l-2-4h-6l-2 4H8l10-19Zm0 7-2 5h4l-2-5Z"/></svg></span><h1>ALPHA<span>DUNGEON</span></h1></div><div class="mast-tools"><span class="sim-label"><i></i> MARCHÉ FICTIF</span><div class="language-switch" role="group" aria-label="Language / Langue" data-no-l10n><button type="button" id="langEn" aria-label="English">EN</button><button type="button" id="langFr" aria-label="Français">FR</button></div></div></header>
+<section class="daily-entry" id="dailyEntry" data-no-l10n aria-label="Daily Dungeon">
+<div class="daily-entry-head"><button type="button" class="daily-home" id="dailyHome">Daily Dungeon</button><span id="dailyDay"></span><span id="dailyCost">30 BPS · UTC</span></div>
+<div class="quick-play"><button type="button" class="quick quick-trend" data-preset="0"><b>Trend Follower</b><span id="quickTrend">Ride the trend</span></button><button type="button" class="quick quick-revert" data-preset="1"><b>Mean Reversion</b><span id="quickRevert">Fade the move</span></button><button type="button" class="quick quick-break" data-preset="2"><b>Vol Breakout</b><span id="quickBreak">Trade the break</span></button></div>
+</section>
+<section class="duel-strip" id="duelStrip" hidden aria-label="Règles du duel"><div><div class="kicker" id="duelTitle" data-no-l10n></div><strong id="duelTarget" data-no-l10n></strong><p id="duelRule">Même marché, 30 pb par ajustement. Pas de classement officiel.</p></div><button id="leaveDuel">Quitter</button></section>
+<div class="layout"><article class="frame arena-frame"><div class="stage" id="stage">
+<div class="top"><span id="floor" class="badge" data-no-l10n></span><span id="battleState" class="badge" aria-live="polite"></span></div>
+<div class="sceneTitle"><div id="bossName" class="kicker" data-no-l10n></div><h2 id="roomTitle" data-no-l10n></h2><p class="room-weather" id="roomWeather" data-no-l10n></p></div>
+<div id="embers" hidden></div>
+<div class="sprites" aria-hidden="true"><div class="party">
+<svg class="fighter" viewBox="0 0 200 240"><g stroke-linejoin="bevel" stroke-width="2.5"><path d="M75 100 48 129 61 184 102 172 123 135 117 107Z" fill="#141614" stroke="#e8e2d2"/><path d="M76 134 107 135 101 182 124 220H93l-19-33-10 33H32l21-28 4-36Z" fill="#242826" stroke="#e8e2d2"/><path d="M70 52 96 37l30 17 2 38-23 23-25-10-19-25Z" fill="#252925" stroke="#e8e2d2"/><path d="m96 37 31 16 1 39-22 23-4-44Z" fill="#101311" stroke="#e8e2d2"/><path d="m76 72 22-4 0 11-20 1Z" fill="#ff684a"/><path d="m108 70 15 1 0 8-14 3Z" fill="#ff684a"/><path d="m64 110-23 26 10 38 14-4-5-26 21-18Zm58 1 15 26 20-20 10 12-29 34-13-3-15-26Z" fill="#343a33" stroke="#e8e2d2"/><path d="m145 140 32-76 16-12-3 20-34 75Z" fill="#ff684a" stroke="#ffb394"/><path d="m143 133 20 9-4 10-20-10Z" fill="#e8e2d2"/><path d="M49 222h32m13 0h32" stroke="#ff684a" stroke-width="4"/></g></svg>
+<span class="fighter" id="sprite2" hidden></span><span class="fighter" id="sprite3" hidden></span></div>
+<svg class="nemesis" id="gateBoss" viewBox="0 0 260 290"><g stroke-linejoin="bevel"><path d="M130 24 179 56 220 121 223 165 195 223 130 271 65 223 37 165 40 121 81 56Z" fill="#161817" stroke="#ff684a" stroke-width="2.7"/><path d="M128 54 196 111 195 183 130 237 64 183 64 111Z" fill="#242725" stroke="#55574b" stroke-width="1.5"/><path d="M130 80 171 116 171 174 130 206 89 174 89 116Z" fill="#101110" stroke="#ff684a" stroke-width="2"/><path d="m130 99 22 46-22 45-22-45Z" fill="#ff684a"/><path d="M130 112v66l-16-33Z" fill="#ffb294"/><path d="M130 24v30m0 183v34M40 121l24-10m132 0 24 10M37 165l27 18m131 0 28-18M81 56l10 32m88-32-10 32M65 223l22-29m108 29-22-29" fill="none" stroke="#ff684a" stroke-width="2"/><path d="m22 112 18-21-9 49-18 17Zm216 0-18-21 9 49 18 17ZM91 34l39-24 39 24-39-15Z" fill="#ff684a" opacity=".8"/></g></svg><img class="nemesis room-boss" id="roomBoss" alt="" hidden><span class="boss-echo"></span></div>
+<svg class="kinetic" viewBox="0 0 800 420" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+<g class="telegraph gate-fx"><path d="M470 303Q616 250 694 95Q663 264 525 328Z" fill="currentColor"/><path d="M470 303Q616 250 694 95" stroke="#fff1d2" stroke-width="3" fill="none"/><path d="M635 246l-17 42 46-26zm35-43 13-27 4 22zm-87 55-32 31 43-16z" fill="#ffc5a6"/></g>
+<g class="telegraph toll-fx" stroke="currentColor"><path class="clamp-top" d="M527 100v66h188v-66M527 143h188M559 102v36m38-36v36m38-36v36m38-36v36" fill="#1e1710" stroke-width="6"/><path class="clamp-bottom" d="M527 336v-59h188v59M527 301h188M559 331v-25m38 25v-25m38 25v-25m38 25v-25" fill="#1e1710" stroke-width="6"/><path d="m585 223-50 13m112-22 53 24m-155-27-33-15m168 15 37-20" stroke="#fff0b2" stroke-width="3" fill="none"/></g>
+<g class="telegraph rift-fx"><path d="M374 420 532 285 506 265 581 235 568 210 632 190 702 125 655 209 602 229 613 249 548 274 575 289 431 420Z" fill="#a3faff" fill-opacity=".72"/><path d="M388 420 551 288 531 268 598 241 583 221 645 197 702 125" stroke="#e1ffff" stroke-width="3" fill="none"/><path d="M564 292l20 36-36 19zm-67 36-37 16 24-42zm100-104 34-28-15 38z" fill="currentColor"/></g>
+<g class="telegraph lab-fx" fill="none" stroke="currentColor"><path d="M378 360 656 66l79 24-274 294z" fill="currentColor" fill-opacity=".12" stroke-width="2"/><path d="M435 379 710 86M407 366 681 75" stroke="#f4e3ff" stroke-width="2"/><path d="M581 165l48 48-48 48-48-48zm112-13 36 36-36 36-36-36z" stroke-width="2"/></g>
+</svg><div class="fee-stamp" aria-hidden="true" data-no-l10n><span id="tradeCue"></span></div><div class="cue-band" aria-hidden="true"><span id="cueTag">SIGNAL</span><strong id="cueLabel"></strong></div>
+<div class="live-tape" aria-hidden="true"><div><span>NET SIMULÉ</span><strong id="livePnl">—</strong></div><svg id="liveChart" viewBox="0 0 180 38" preserveAspectRatio="none"><path id="liveTrace" d="M0 21H180"/><path id="liveBenchmark" d="" hidden/></svg><span id="liveTick">66 TICKS</span></div>
+<div class="stage-timer" aria-hidden="true"><i id="battleFill"></i></div></div>
+<form class="room command" id="commandForm"><label for="commandInput"><span class="micro-index">⌘</span> TA STRATÉGIE</label><div class="command-line"><span aria-hidden="true" class="prompt-glyph">›</span><input id="commandInput" type="text" autocapitalize="off" autocomplete="off" spellcheck="false" maxlength="240" placeholder="close > sma(20)" aria-describedby="cmdHint"><button class="primary" id="fight" type="submit">Lancer le duel</button></div><div class="command-foot"><p id="cmdHint">Ex. : investir si le prix dépasse sa moyenne sur 20 barres.</p><div class="command-options"><button id="useExample" type="button">Utiliser l’exemple</button><button id="goSquad" type="button" aria-haspopup="dialog">Escouade</button></div></div><p class="error" id="fightError" role="alert"></p></form>
+<div class="arena-tools"><div><p id="pretest" class="objective" data-no-l10n></p><p id="desc"></p></div></div>
+<div hidden><button id="buildFirst"></button><button id="openBook"></button></div>
+<div class="content" id="results" aria-live="polite" hidden>
+<div id="report" hidden class="summary"><h3 id="verdict"></h3><p class="muted" id="reason"></p>
+<div class="stats"><div><span>Rendement net</span><strong id="net"></strong></div><div><span>Avant frais</span><strong id="gross"></strong></div><div><span>Perte depuis le pic</span><strong id="dd"></strong></div><div><span>Référence nette</span><strong id="bench"></strong></div></div>
+<svg class="chart" id="chart" viewBox="0 0 450 100" preserveAspectRatio="none" role="img" aria-label="Courbes du capital net et de la référence"></svg><p class="key"><span>● Escouade</span> · <i>┄ Référence achat-conservation</i></p>
+<details class="debrief" id="debrief"><summary>Débrief du duel <span>Actions et détails</span></summary><div class="debrief-inner"><p class="hint" id="receipt"></p><p id="duelVerdict" data-no-l10n></p><p id="dailyReveal" class="daily-reveal" data-no-l10n hidden></p><div class="post-actions"><div class="duel-share" id="duelShare" hidden><button id="shareScore">Défier un ami</button></div><button id="next" type="button" hidden>Salle suivante</button></div><p class="next-weather" id="nextWeather"></p>
+<div id="memberDetails" hidden><h4>Escouade</h4><ul class="members" id="members"></ul><div id="squadRisk" class="squad-risk"></div></div>
+<section class="relic" id="relic" hidden><div class="kicker" id="reward"></div><h3 id="relicName"></h3><p class="muted" id="relicText"></p><button id="compare" hidden>Comparer à 6 pb</button><p class="compare" id="compareText" hidden></p></section>
+</div></details>
+</div>
+</div></article></div>
+<section class="map-block" aria-label="Carte du donjon"><div class="map-title"><span>PARCOURS <b> / </b> 04 SALLES</span><span class="progress" id="progress"></span></div><nav class="map" id="map" aria-label="Choisir une salle"></nav></section>
+<dialog id="forge" aria-labelledby="forgeTitle"><div class="sidebar" id="roster"><button class="forge-close" id="closeForge" autofocus>Fermer</button><div class="kicker">La forge</div><h2 id="forgeTitle">Ton escouade</h2><p class="muted">Une stratégie et un actif par chevalier. Répartis 100 % du capital. La ligne de l’arène passe en priorité pour le premier chevalier.</p><p class="hint" id="squadWeather"></p>
+<div id="cards" class="cards"></div><div class="tools"><button id="add">Ajouter un chevalier</button><button id="equal" hidden>Équilibrer</button><span id="allocation" class="hint" aria-live="polite"></span></div>
+<details id="collection"><summary>Reliques <span id="relicCount"></span></summary><p class="hint">Les victoires ajoutent des leçons à ton grimoire sur cet appareil.</p><div id="relicList" class="lessonList"></div></details>
+</div><div class="sidebar workshop" id="workshop" hidden>
+<button class="forge-close" id="builderBack">Retour</button><div class="kicker" id="builderWho">Forge sans code</div>
+<h2 id="builderTitle">Crée ta stratégie</h2><p class="muted">Choisis quand ton chevalier investit. Tu n’as rien à programmer.</p>
+<button id="bookFromBuilder" class="no-code">Parcourir la bibliothèque</button><div id="builderRules" class="builder-rules"></div>
+<div class="builder-tools"><button id="ruleAdd">Ajouter une condition</button><div id="combineBox" hidden><label for="ruleCombine">Pour investir…</label><select id="ruleCombine"><option value="all">Toutes les conditions doivent être vraies (ET)</option><option value="any">Une seule condition suffit (OU)</option></select></div></div>
+<div class="builder-cash"><label for="investPart">Capital investi si le signal est vrai (%)</label><input id="investPart" value="50" type="text" inputmode="decimal" maxlength="12"><p class="hint">Part du capital de ce chevalier, pas de toute l’escouade.</p></div>
+<div class="rule-preview"><div class="kicker">Ta stratégie, en clair</div><p id="builtPreview" aria-live="polite"></p></div>
+<div class="builder-actions"><button class="primary" id="equipRule">Équiper et retourner au combat</button><p class="error" id="builderError" role="alert"></p></div>
+</div><div class="sidebar codex" id="book" hidden>
+<button class="forge-close" id="bookBack">Retour</button><div class="kicker">Les archives de la forge</div>
+<h2 id="bookTitle">Bibliothèque de stratégies</h2><p class="muted" id="bookCounts"></p>
+<div class="book-tabs" aria-label="Catégorie de ressources">
+<button type="button" data-book="indicators" aria-pressed="true">Indicateurs</button>
+<button type="button" data-book="formulas" aria-pressed="false">Formules</button>
+<button type="button" data-book="recipes" aria-pressed="false">Recettes</button><button type="button" data-book="harpoon" aria-pressed="false">0xHarpoon</button>
+</div>
+<div class="book-filter"><div><label for="bookSearch">Chercher</label><input id="bookSearch" type="search" placeholder="RSI, rebond, volatilité…" autocomplete="off"></div><div><label for="bookGroup">Famille</label><select id="bookGroup"><option value="">Toutes</option></select></div></div>
+<p class="hint" id="bookStatus" aria-live="polite"></p><div id="bookEntries" class="book-list"></div><button id="bookMore" hidden>Voir 24 blocs de plus</button>
+<p class="hint book-foot">Calculés uniquement avec les clôtures disponibles avant la décision. Pas de volume ou de hauts/bas intrajournaliers. Ce sont des briques à tester, pas des stratégies garanties.</p>
+</div></dialog>
+<details class="method replay"><summary>J’ai reçu un code de défi</summary><button class="duel-trigger" type="button" id="startDuel" data-no-l10n>Classic AD1</button><form id="duelForm"><label for="duelInput">Code de défi</label><div class="duel-row"><input id="duelInput" placeholder="D1:2026-12-15 or AD1:-227" maxlength="23" autocomplete="off" spellcheck="false"><button>Rejouer le défi</button></div><p class="error" id="duelError" role="alert"></p></form></details>
+<dialog id="shareDialog" aria-labelledby="shareTitle"><div class="sidebar"><button class="forge-close" id="closeShare" autofocus>Fermer</button><div class="kicker" id="shareMode" data-no-l10n></div><h2 id="shareTitle">À ton tour de lancer le défi</h2><p class="muted" id="shareText" data-no-l10n></p><label for="shareCode">Code à partager</label><div class="duel-row"><input id="shareCode" readonly data-no-l10n><button id="copyCode">Copier</button></div><label for="shareLink">Lien de revanche</label><div class="duel-row" id="shareLinkRow"><input id="shareLink" readonly><button id="copyLink">Copier le lien</button></div><p class="hint">Le lien suit les droits d’accès du jeu. Le code se rejoue sur toute copie compatible, même hors ligne.</p><p id="copyStatus" class="hint" aria-live="polite"></p>
+<section class="score-card" aria-label="Carte de score à publier"><div class="kicker">Carte de score pour X</div><p id="cardStatus" class="hint" data-no-l10n aria-live="polite"></p><img id="scoreImage" hidden alt=""><div class="tools"><a id="downloadScore" class="download" hidden download>Télécharger le PNG</a><button id="shareImage" hidden>Partager l’image…</button></div><p class="hint">Aucune publication automatique. Tu peux joindre le PNG à ton post.</p></section></div></dialog>
+<details class="method"><summary>Comment fonctionne la simulation ?</summary><p>Prix entièrement fictifs, positions longues ou cash, sans levier ni ordres réels. Chaque chevalier démarre avec sa part du capital : pas de rééquilibrage entre les chevaliers. Le gain et la perte maximale se calculent sur le capital total, pas sur la moyenne des scores.</p><p>Plusieurs actifs ne garantissent pas la diversification : deux chevaliers peuvent encore chuter ensemble. Une victoire n’atteste pas qu’une stratégie est rentable sur des données réelles. En dehors du jeu, il faut la confronter à des périodes non utilisées pour la construire et à des frais plausibles.</p></details>
+</main><script>
+
+(function(scope){
+'use strict';
+const presets=[
+ {name:'Éclaireur', type:'momentum',lookback:6,exposure:0.75},
+ {name:'Sentinelle', type:'hold',lookback:5,exposure:1},
+ {name:'Contre-courant',type:'reversion',lookback:3,exposure:0.8}
+];
+const rooms=[
+ {id:'gate', name:'Le Portail', boss:'Le Gardien', mark:'◇', color:'#f0b76c', desc:'Une tendance, du bruit. Ta stratégie doit faire mieux que rester à zéro, frais compris.', rule:'Rendement net > 0 %', cost:6, series:'trend'},
+ {id:'toll', name:'La Salle des Péages', boss:'Le Percepteur', mark:'⊛',color:'#f9a26f',desc:'Même marché agité pour tous. Chaque ajustement de position coûte plus cher.',rule:'Rendement net > 0 % avec 30 pb',cost:30,series:'chop'},
+ {id:'rift', name:'La Faille', boss:'Le Titan', mark:'⬡',color:'#bfa2ff',desc:'Le marché décroche sans prévenir. Ton capital ne doit pas perdre plus de 12 % depuis son pic.',rule:'Drawdown max ≤ 12 %',cost:6,series:'crash'},
+ {id:'lab', name:'Le Miroir', boss:'Le Mimétique', mark:'✦',color:'#66e1ca',desc:'Le marché évolue par vagues. Fais mieux que l’achat-conservation au même coût.',rule:'Rendement net > achat-conservation',cost:6,series:'shift'}
+];
+const indicators=Object.freeze([
+ ['return','Rendement simple','Variation du cours depuis n barres.','percent',-1,1,.01,5],
+ ['smaGap','Écart à la SMA','Écart relatif à la moyenne des n dernières clôtures.','percent',-1,1,0,12],
+ ['emaGap','Écart à l’EMA','Écart relatif à la moyenne exponentielle de n clôtures, initialisée à la plus ancienne.','percent',-1,100,0,12],
+ ['rangePosition','Position dans le canal','Position de la clôture entre le plus bas (0) et le plus haut (1) des n dernières clôtures.','number',0,1,.8,14],
+ ['rsi','RSI de Cutler','Part des gains dans les variations absolues, sur n variations (0 à 100).','number',0,100,30,14],
+ ['volatility','Volatilité réalisée','Écart-type population des n rendements simples, sans annualisation.','percent',0,100,.02,14],
+ ['downsideVol','Déviation baissière','Racine de la moyenne des carrés des rendements négatifs, les autres comptant pour zéro.','percent',0,1,.012,14],
+ ['maxDrawdown','Drawdown local maximal','Plus grande perte relative depuis un pic dans la fenêtre. Valeur positive.','percent',0,1,.08,14],
+ ['zScore','Score Z du cours','Écart entre la clôture et sa moyenne en unités d’écart-type population.','number',-10,10,-1,14],
+ ['efficiency','Ratio d’efficacité','Distance nette parcourue divisée par la somme des déplacements absolus (0 à 1).','number',0,1,.5,10],
+ ['upShare','Fréquence haussière','Fraction des n variations strictement positives (0 à 1).','number',0,1,.6,10],
+ ['logReturn','Rendement logarithmique','Logarithme naturel du rapport entre les cours actuel et passé.','percent',-10,10,.01,5],
+ ['medianGap','Écart à la médiane','Écart relatif à la médiane des n dernières clôtures.','percent',-1,100,-.01,12],
+ ['breakoutGap','Cassure du plus haut','Écart à la plus haute clôture des n barres précédentes, sans inclure la clôture actuelle.','percent',-1,100,0,12],
+ ['drawup','Rebond depuis le creux','Hausse relative par rapport à la plus basse clôture de la fenêtre.','percent',0,100,.06,14],
+ ['sharpeLike','Rendement sur volatilité','Rendement moyen divisé par son écart-type, sans taux sans risque ni annualisation.','number',-100,100,.2,14],
+ ['trendSlope','Pente normalisée','Pente d’une régression linéaire sur n clôtures divisée par leur moyenne, par barre.','percent',-1,1,.003,14],
+ ['acceleration','Accélération des rendements','Moyenne des rendements de la moitié récente moins celle de la moitié ancienne.','percent',-100,100,.005,10]
+].map(([id,name,description,unit,minThreshold,maxThreshold,exampleThreshold,defaultBars])=>Object.freeze({id,name,description,unit,minThreshold,maxThreshold,exampleThreshold,defaultBars})));
+const indicatorMap=new Map(indicators.map(x=>[x.id,x]));
+const mean=(a)=>a.reduce((sum,x)=>sum+x,0)/a.length;
+const stdev=(a,avg=mean(a))=>Math.sqrt(mean(a.map(x=>(x-avg)**2)));
+function validRule(r){
+ const meta=indicatorMap.get(r.metric);
+ return meta&&['>','<'].includes(r.op)&&Number.isInteger(r.bars)&&r.bars>=2&&r.bars<=20&&
+  Number.isFinite(r.threshold)&&r.threshold>=meta.minThreshold&&r.threshold<=meta.maxThreshold;
+}
+function indicatorValue(id,prices,t,n){
+ if(!indicatorMap.has(id)||!Array.isArray(prices)||!Number.isInteger(n)||n<2||n>20||
+  !Number.isInteger(t)||t<n||t>=prices.length)return null;
+ const p=prices.slice(t-n,t+1);
+ if(Array.from(p).some(x=>!Number.isFinite(x)||x<=0))return null;
+ const previous=p.slice(0,-1),recent=p.slice(1),last=p[n],first=p[0];
+ const moves=()=>recent.map((x,i)=>x/previous[i]-1);
+ let v;
+ switch(id){
+  case 'return': v=last/first-1;break;
+  case 'smaGap': v=last/mean(recent)-1;break;
+  case 'emaGap':{
+   const alpha=2/(n+1),ema=recent.reduce((a,x)=>a+alpha*(x-a));
+   v=last/ema-1;break;
+  }
+  case 'medianGap':{
+   const s=[...recent].sort((a,b)=>a-b),hi=Math.floor(n/2);
+   v=last/(n%2?s[hi]:(s[hi-1]+s[hi])/2)-1;break;
+  }
+  case 'rangePosition':{
+   const lo=Math.min(...recent),hi=Math.max(...recent);v=lo===hi?.5:(last-lo)/(hi-lo);break;
+  }
+  case 'rsi':{
+   const ds=recent.map((x,i)=>x-previous[i]),abs=ds.reduce((a,x)=>a+Math.abs(x),0);
+   v=abs===0?50:100*ds.reduce((a,x)=>a+Math.max(0,x),0)/abs;break;
+  }
+  case 'volatility':v=stdev(moves());break;
+  case 'downsideVol':v=Math.sqrt(mean(moves().map(r=>Math.min(0,r)**2)));break;
+  case 'maxDrawdown':{
+   let peak=first;v=0;for(const x of recent){peak=Math.max(x,peak);v=Math.max(v,1-x/peak);}break;
+  }
+  case 'zScore':{
+   const avg=mean(recent),sd=stdev(recent,avg);v=sd===0?0:(last-avg)/sd;break;
+  }
+  case 'efficiency':{
+   const dist=recent.reduce((a,x,i)=>a+Math.abs(x-previous[i]),0);
+   v=dist===0?0:Math.abs(last-first)/dist;break;
+  }
+  case 'upShare':v=recent.filter((x,i)=>x>previous[i]).length/n;break;
+  case 'logReturn':v=Math.log(last)-Math.log(first);break;
+  case 'breakoutGap':v=last/Math.max(...previous)-1;break;
+  case 'drawup':v=last/Math.min(...p)-1;break;
+  case 'sharpeLike':{
+   const r=moves(),avg=mean(r),sd=stdev(r,avg);
+   v=sd<=Number.EPSILON?null:avg/sd;break;
+  }
+  case 'trendSlope':{
+   const middle=(n-1)/2,avg=mean(recent);
+   const cov=recent.reduce((a,x,i)=>a+(i-middle)*(x-avg),0);
+   const variance=recent.reduce((a,_,i)=>a+(i-middle)**2,0);
+   v=cov/variance/avg;break;
+  }
+  case 'acceleration':{
+   const r=moves(),split=Math.floor(n/2);v=mean(r.slice(split))-mean(r.slice(0,split));break;
+  }
+ }
+ return Number.isFinite(v)?v:null;
+}
+
+function validate(value) {
+ if(!value||typeof value!=='object'||Array.isArray(value))throw Error('Colle un objet JSON de stratégie.');
+ const allowed=new Set(['name','type','lookback','exposure','rules','combine','formula','targets']);
+ if(Object.keys(value).some(k=>!allowed.has(k)))throw Error('Champs autorisés : name, type, lookback, exposure, rules, combine, formula, targets.');
+ const {name,type,lookback,exposure}=value;
+ if(typeof name!=='string'||!name.trim()||name.trim().length>40) throw Error('name : 1 à 40 caractères.');
+ if(!['momentum','hold','reversion','rules','formula','bot'].includes(type))throw Error('type : momentum, hold, reversion, rules, formula ou bot.');
+ if(!Number.isInteger(lookback)||lookback<2||lookback>20)throw Error('lookback : entier de 2 à 20.');
+ if(!Number.isFinite(exposure)||exposure<=0||exposure>1)throw Error('exposure : fraction strictement positive, jusqu’à 1.');
+ const safe={name:name.trim(),type,lookback,exposure};
+ if(type==='formula'){safe.formula=value.formula;compiled.set(safe,compileFormula(value.formula));}
+ else if('formula'in value)throw Error('Le champ formula exige le type formula.');
+ if(type==='bot'){
+  if(!Array.isArray(value.targets)||value.targets.length!==66||Array.from(value.targets).some(v=>!Number.isFinite(v)||v<0||v>1))throw Error('targets : exactement 66 expositions de 0 à 1.');
+  safe.targets=value.targets.slice();
+ }else if('targets'in value)throw Error('Le champ targets exige le type bot.');
+ if(type==='rules'){
+   if(!Array.isArray(value.rules)||value.rules.length<1||value.rules.length>4)throw Error('rules : de 1 à 4 conditions.');
+   if(!['all','any'].includes(value.combine))throw Error('combine : all ou any.');
+   safe.combine=value.combine;
+   safe.rules=value.rules.map(r=>{
+    if(!r||typeof r!=='object'||Array.isArray(r)||Object.keys(r).some(k=>!['metric','bars','op','threshold'].includes(k))
+      ||!validRule(r))throw Error('Condition invalide : vérifie l’indicateur, bars (2–20), op (> ou <) et le seuil admis.');
+    return {metric:r.metric,bars:r.bars,op:r.op,threshold:r.threshold};
+   });
+ }else if('rules'in value||'combine'in value)throw Error('rules et combine exigent type: "rules".');
+ return safe;
+}
+function generate(kind,seed=4180){
+ if(!rooms.some(r=>r.series===kind))throw Error('Marché inconnu.');
+ let m=seed>>>0;
+ let prices=[100];
+ for(let i=1;i<=88;i++){
+  m=(Math.imul(1664525,m)+1013904223)>>>0;
+  let noise = (m/4294967296-.5);
+  let move;
+  if(kind==='trend')move=.0035+.018*noise+.004*Math.sin(i/6);
+  if(kind==='chop')move=.001+.017*Math.sin(i*1.05)+.015*noise;
+  if(kind==='crash')move=i===35?-.155:i<=34?.003+.012*noise:i<=43?-.011+.02*noise:.004+.02*noise;
+  if(kind==='shift')move=i<=22?.005+.018*noise:i<=51?-.005+.024*noise:.005+.028*noise;
+  prices.push(prices[i-1]*(1+move));
+ }
+ return prices;
+}
+function signal(prices,i,s){
+ if(i<1)return 0;
+ if(s.type==='hold')return s.exposure;
+ const t=i-1;
+ if(s.type==='formula')return (compiled.get(s)||compileFormula(s.formula))(prices,t)?s.exposure:0;
+ if(s.type==='bot')return i>=22&&i<88?s.targets[i-22]*s.exposure:0;
+ if(s.type==='rules'){
+  if(t<Math.max(...s.rules.map(r=>r.bars)))return 0;
+  const checks=s.rules.map(r=>{
+   const val=indicatorValue(r.metric,prices,t,r.bars);
+   return val!==null&&(r.op==='>'?val>r.threshold:val<r.threshold);
+  });
+  return (s.combine==='all'?checks.every(Boolean):checks.some(Boolean))?s.exposure:0;
+ }
+ if(t<s.lookback)return 0;
+ const diff=prices[t]-prices[t-s.lookback];
+ return (s.type==='momentum'?diff>0:diff<0)?s.exposure:0;
+}
+function replay(p,s,costBps,warmup=22){
+ s=validate(s);
+ if(!Array.isArray(p)||p.length<warmup+2||p.some(x=>!Number.isFinite(x)||x<=0))throw Error('Prix invalides.');
+ if(!Number.isFinite(costBps)||costBps<0||costBps>100)throw Error('Coût invalide.');
+ if(!Number.isInteger(warmup)||warmup<1)throw Error('Échauffement invalide.');
+ if(s.type==='bot'&&(p.length!==89||warmup!==22))throw Error('Le plan bot est réservé aux 66 barres fictives standard.');
+ const fee=costBps/10000;
+ let cash=1, shares=0, grossCash=1, grossShares=0, costs=0, peak=1, maxDD=0, trades=0;
+ const equity=[1], gross=[1], positions=[], feesByBar=[0];
+ const trade=(cash,shares,price,target,rate)=>{
+  const nav=cash+shares*price, current=shares*price;
+  const delta=target*nav-current;
+  const v=delta>=0?delta/(1+target*rate):delta/(1-target*rate);
+  const tc=Math.abs(v)*rate;
+  return {cash:cash-v-tc,shares:shares+v/price,tc,v};
+ };
+ for(let i=warmup;i<p.length-1;i++){
+  const target=signal(p,i,s); positions.push(target);
+  const net=trade(cash,shares,p[i],target,fee), g=trade(grossCash,grossShares,p[i],target,0);
+  cash=net.cash;shares=net.shares;grossCash=g.cash;grossShares=g.shares;costs+=net.tc;
+  if(Math.abs(net.v)>1e-10)trades++;
+  let barFees=net.tc;
+  const last=i===p.length-2;
+  if(last){
+   const close=trade(cash,shares,p[i+1],0,fee), cg=trade(grossCash,grossShares,p[i+1],0,0);
+   cash=close.cash;shares=close.shares;grossCash=cg.cash;grossShares=cg.shares;costs+=close.tc;barFees+=close.tc;
+   if(Math.abs(close.v)>1e-10)trades++;
+  }
+  const val=cash+shares*p[i+1];
+  feesByBar.push(barFees);
+  equity.push(val);gross.push(grossCash+grossShares*p[i+1]);
+  peak=Math.max(peak,val);maxDD=Math.max(maxDD,Math.max(0,1-val/peak));
+ }
+ return {net:equity.at(-1)-1,grossReturn:gross.at(-1)-1,maxDD,costs,trades,equity,gross,positions,feesByBar};
+}
+function examine(room,strategy){
+ const p=generate(room.series);
+ const result=replay(p,strategy,room.cost);
+ const baseline=replay(p,presets[1],room.cost);
+ const pass=room.id==='rift'?result.maxDD<=.12:room.id==='lab'?result.net>baseline.net+1e-10:result.net>1e-10;
+ return {room,result,baseline,pass,lossFromFees:result.grossReturn-result.net};
+}
+const assets=Object.freeze([{id:'original',name:'Marché du donjon'},{id:'equity',name:'Actions fictives'},{id:'rates',name:'Obligations fictives'},{id:'crypto',name:'Crypto fictive'}].map(Object.freeze));
+const compiled=new WeakMap();
+function compileFormula(expression){
+ if(typeof expression!=='string'||expression.length>160||!expression.trim())throw Error('Formule : 1 à 160 caractères.');
+ const ts=expression.match(/[a-zA-Z][a-zA-Z0-9]*|[0-9]+(?:\.[0-9]+)?|\.[0-9]+|>=|<=|[+*/<>()-]|\s+|./gu).filter(t=>t.trim());
+ let j=0,maxBars=0;
+ const take=t=>ts[j]===t&&(j++,true);
+ function primary(){
+  const t=ts[j++];
+  if(t==='('){const v=sum();if(!take(')'))throw Error('Parenthèse manquante.');return v;}
+  if(t==='-'){const v=primary();return (p,i)=>-v(p,i);}
+  if(t&&/^(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)$/.test(t))return ()=>Number(t);
+  if(indicatorMap.has(t)){
+   const open=take('('),n=ts[j++];
+   if(!open||!/^\d+$/.test(n??'')||+n<2||+n>20||!take(')'))throw Error('Fenêtre entière de 2 à 20 requise.');
+   const bars=+n;maxBars=Math.max(maxBars,bars);
+   return (p,i)=>indicatorValue(t,p,i,bars)??NaN;
+  }
+  throw Error('Formule invalide : indicateur(n), nombres, + − * / et une comparaison.');
+ }
+ function product(){
+  let l=primary();while(ts[j]==='*'||ts[j]==='/'){const a=l,t=ts[j++],b=primary();l=(p,i)=>{const x=a(p,i),y=b(p,i);return t==='*'?x*y:y===0?NaN:x/y;};}return l;
+ }
+ function sum(){
+  let l=product();while(ts[j]==='+'||ts[j]==='-'){const a=l,t=ts[j++],b=product();l=(p,i)=>t==='+'?a(p,i)+b(p,i):a(p,i)-b(p,i);}return l;
+ }
+ const a=sum(),op=ts[j++];
+ if(!['<','>','<=','>='].includes(op))throw Error('Une comparaison <, >, <= ou >= est requise.');
+ const b=sum();if(j!==ts.length)throw Error('Texte inattendu après la comparaison.');
+ return (p,i)=>{if(!Number.isInteger(i)||i<maxBars||i>=p.length)return false;
+  const x=a(p,i),y=b(p,i);if(!Number.isFinite(x)||!Number.isFinite(y))return false;
+  return op==='>'?x>y:op==='<'?x<y:op==='>='?x>=y:x<=y;};
+}
+function assetPrices(kind,seed,asset){
+ const p=generate(kind,seed);
+ if(asset==='original')return p;
+ const params={equity:[0.85,0.008,11,26611],rates:[0.37,0.004,8,71039],crypto:[1.55,0.021,5,21739]}[asset];
+ const independent=generate('shift',(seed^params[3])>>>0), prices=[100];
+ for(let i=1;i<p.length;i++){
+  const market=p[i]/p[i-1]-1, shock=independent[i]/independent[i-1]-1;
+  prices.push(prices[i-1]*(1+market*params[0]+shock*(1-params[0]/2)+Math.sin(i/params[2])*params[1]));
+ }
+ return prices;
+}
+function combineSleeves(members){
+ const sum=k=>members.reduce((n,m)=>n+m.weight*m.result[k],0);
+ const sumSeries=k=>members[0].result[k].map((_,i)=>members.reduce((n,m)=>n+m.weight*m.result[k][i],0));
+ const equity=sumSeries('equity'),gross=sumSeries('gross'),feesByBar=sumSeries('feesByBar');
+ let peak=equity[0],maxDD=0;
+ for(const value of equity){peak=Math.max(peak,value);maxDD=Math.max(maxDD,Math.max(0,1-value/peak));}
+ return {equity,gross,feesByBar,net:equity.at(-1)-1,grossReturn:gross.at(-1)-1,maxDD,costs:sum('costs'),trades:members.reduce((n,m)=>n+m.result.trades,0)};
+}
+function expedition(room,squad,opts={}){
+ room=rooms.find(r=>r.id===(typeof room==='string'?room:room?.id));
+ if(!room)throw Error('Salle inconnue.');
+ if(!Array.isArray(squad)||squad.length<1||squad.length>3)throw Error('Équipe de 1 à 3 chevaliers.');
+ if(Array.from(squad).some(m=>!m||!Number.isFinite(m.weight)||m.weight<=0||m.weight>1||!assets.some(a=>a.id===m.asset)))throw Error('Poids ou actif invalide.');
+ if(Math.abs(squad.reduce((n,m)=>n+m.weight,0)-1)>1e-10)throw Error('La somme des poids doit être égale à 100 %.');
+ const cost=opts.cost??room.cost,seed=opts.seed??4180;
+ if(!Number.isInteger(seed)||seed<0||seed>0xffffffff)throw Error('Graine : entier de 0 à 4294967295.');
+ const members=[],benchmarks=[];
+ for(const {asset,weight,strategy} of squad){
+  const prices=assetPrices(room.series,seed,asset);
+  members.push({asset,weight,result:replay(prices,strategy,cost)});
+  benchmarks.push({asset,weight,result:replay(prices,presets[1],cost)});
+ }
+ const merge=m=>m.length===1&&m[0].weight===1?m[0].result:combineSleeves(m);
+ const result=merge(members),baseline=merge(benchmarks);
+ const pass=room.id==='rift'?result.maxDD<=.12:room.id==='lab'?result.net>baseline.net+1e-10:result.net>1e-10;
+ return {room,result,baseline,pass,lossFromFees:result.grossReturn-result.net,members,cost,seed};
+}
+function scenario(roomId,asset){
+ const room=rooms.find(r=>r.id===roomId);
+ if(!room||!assets.some(a=>a.id===asset))throw Error('Salle ou actif inconnu.');
+ return {market:'fictional',room:room.id,asset,costBps:room.cost,seed:4180,startExecutionBar:22,targetCount:66,lastExecutionBar:87,liquidationBar:88,information:'A target for execution bar t may use closes only through bar t-1.',prices:assetPrices(room.series,4180,asset)};
+}
+const api={presets,rooms,validate,generate,signal,replay,examine,assets,expedition,compileFormula,scenario,indicators,indicatorValue};
+if(typeof module!=='undefined'&&module.exports)module.exports=api;
+else scope.Dungeon=api;
+})(typeof globalThis!=='undefined'?globalThis:this);
+
+
+(function(root){
+'use strict';
+// Stable ruleset identity: changes to price, fees, execution or legal inputs need a new code.
+const RULE='AD1', ENTRY='AD1', FEE=30, SEED=4180;
+const allowed=new Set(['hold','momentum','reversion','rules','formula']);
+function parse(token){if(typeof token!=='string'||token.length>15)return null;
+ if(token===ENTRY)return {target:null};
+ const match=/^AD1:(0|-?[1-9][0-9]{0,4})$/.exec(token);
+ if(!match||match[0]!==token||Math.abs(+match[1])>20000)return null;
+ return {target:+match[1]};}
+function score(result){
+ if(!result||!Number.isFinite(result.net))throw Error('Score indisponible.');
+ const v=Math.round(result.net*10000);return Object.is(v,-0)?0:v;
+}
+function token(result){const value=RULE+':'+score(result);if(!parse(value))throw Error('Score hors barème.');return value;}
+function simulate(engine,strategy){const safe=engine.validate(strategy);
+ if(!allowed.has(safe.type))throw Error('En duel, seules les règles qui réagissent aux prix passés sont admises. Import bot indisponible.');
+ return engine.expedition('toll',[{strategy:safe,asset:'original',weight:1}],{seed:SEED,cost:FEE});}
+const api={ENTRY,FEE,SEED,parse,score,token,simulate};
+if(typeof module!=='undefined'&&module.exports)module.exports=api;
+else root.Duel=api;
+})(typeof globalThis==='undefined'?this:globalThis);
+
+(function(root){
+'use strict';
+const engine=typeof module!=='undefined'&&module.exports?require('./engine.cjs'):root.Dungeon;
+function parse(input){
+ if(typeof input!=='string'||input.length>240||/[\r\n\u0085\u2028\u2029]/.test(input))
+  throw Error('Colle une seule ligne, de 240 caractères au maximum.');
+ let expr=input.trim();
+ if(!expr)throw Error('Écris une comparaison, par exemple return(5) > 0.01.');
+ // Preserve the whitespace-tolerant return(n) indicator; otherwise allow a statement prefix.
+ if(/^return[ \t]+/.test(expr)&&!/^return[ \t]+\([ \t]*\d+[ \t]*\)/.test(expr))
+  expr=expr.replace(/^return[ \t]+/,'');
+ const js=/^([^?:]+)\?[ \t]*1[ \t]*:[ \t]*0$/.exec(expr);
+ const py=/^1[ \t]+if[ \t]+(.+?)[ \t]+else[ \t]+0$/.exec(expr);
+ if(js||py)expr=(js||py)[1].trim();
+ // The player's close is the last close known before the fill, never the current fill.
+ const forward=/^close[ \t]*(>=|<=|>|<)[ \t]*(sma|ema)[ \t]*\([ \t]*(\d+)[ \t]*\)$/.exec(expr);
+ const reverse=/^(sma|ema)[ \t]*\([ \t]*(\d+)[ \t]*\)[ \t]*(>=|<=|>|<)[ \t]*close$/.exec(expr);
+ if(forward){const [,op,fn,n]=forward;expr=fn+'Gap('+n+') '+op+' 0';}
+ if(reverse){const [,fn,n,op]=reverse;expr=fn+'Gap('+n+') '+({'<':'>','>':'<','<=':'>=','>=':'<='}[op])+' 0';}
+ // For positive prices, gaps invert the order of the underlying moving averages.
+ const ma=/^(sma|ema)[ \t]*\([ \t]*(\d+)[ \t]*\)[ \t]*(>=|<=|>|<)[ \t]*(sma|ema)[ \t]*\([ \t]*(\d+)[ \t]*\)$/.exec(expr);
+ if(ma){
+  const [,left,n,op,right,m]=ma;
+  expr=left+'Gap('+n+') '+({'<':'>','>':'<','<=':'>=','>=':'<='}[op])+' '+right+'Gap('+m+')';
+ }
+ if(!/[<>]/.test(expr)&&!js&&!py)expr='('+expr+') > 0';
+ engine.compileFormula(expr);
+ return expr;
+}
+function strategy(input,{name='Stratégie une-ligne',exposure=.5}={}){
+ return engine.validate({name,type:'formula',lookback:5,exposure,formula:parse(input)});
+}
+const api=Object.freeze({parse,strategy});
+if(typeof module!=='undefined'&&module.exports)module.exports=api;
+else root.OneLine=api;
+})(typeof globalThis==='undefined'?this:globalThis);
+
+(function(root){
+'use strict';
+const finite=Number.isFinite, eps=1e-10, risk=.12;
+const series=x=>Array.isArray(x)&&x.length>1&&Array.from(x).every(finite)?x:null;
+const pct=(x,sign=true)=>finite(x)?(sign&&x>0?'+':'')+(Math.abs(x)<0.00005?0:x*100).toLocaleString('fr-FR',{minimumFractionDigits:2,maximumFractionDigits:2})+' %':'indisponible';
+const points=x=>pct(x).replace(' %',' pts');
+function derive(exam){
+ const {room,result:r={},baseline={},pass}=exam??{};
+ const id=typeof room==='string'?room:room?.id;
+ if(!['gate','toll','rift','lab'].includes(id))throw Error('Salle inconnue pour la mise en scène.');
+ const net=series(r.equity),gross=series(r.gross),ref=series(baseline.equity);
+ const last=net?net.length-1:null;
+ const at=(kind,index,label,final=false)=>({kind,index,progress:index===null?1:index/last,label,final});
+ const cues=[];
+ const netReturn=finite(r.net)?r.net:net?net.at(-1)-net[0]:null;
+ const gap=finite(r.net)&&finite(baseline.net)?r.net-baseline.net:net&&ref?.length===net.length?net.at(-1)-ref.at(-1):null;
+ if(id==='gate'&&net){
+  const first=net.findIndex((v,i)=>i>0&&Math.abs(v-net[0])>eps);
+  if(first>0&&first<last){
+   const up=net[first]>net[0];
+   cues.push(at(up?'gain':'loss',first,up?'Le capital passe au-dessus du départ.':'Le capital passe sous le niveau de départ.'));
+  }
+ }
+ if(id==='toll'&&net&&gross?.length===net.length){
+  // First actual sign flip due to costs; otherwise the first observed positive gap.
+  let i=net.findIndex((v,j)=>j>0&&j<last&&gross[j]>gross[0]+eps&&v<net[0]-eps&&gross[j]-v>eps);
+  const flip=i>0;
+  if(!flip)i=net.findIndex((v,j)=>j>0&&j<last&&gross[j]-v>eps);
+  if(i>0)cues.push(at('fees',i,flip?'Le brut reste positif, mais le net passe sous le capital de départ.':'Un écart brut/net apparaît : '+points(gross[i]-net[i])+'.'));
+ }
+ let maxDD=finite(r.maxDD)?r.maxDD:null;
+ if(id==='rift'&&net&&net[0]>0){
+  let peak=net[0],worst=0,where=0,cross=0;
+  for(let i=1;i<=last;i++){
+   peak=Math.max(peak,net[i]);const d=1-net[i]/peak;
+   if(d>worst){worst=d;where=i;}
+   if(!cross&&d>risk)cross=i;
+  }
+  maxDD=maxDD??worst;
+  if(cross>0&&cross<last)cues.push(at('drawdown',cross,'La baisse depuis le pic franchit 12 %.'));
+  else if(!cross&&where>0&&where<last)cues.push(at('drawdown',where,'Point de plus forte baisse : '+pct(worst,false)+' depuis le pic.'));
+ }
+ if(id==='lab'&&net&&ref?.length===net.length){
+  const i=net.findIndex((v,j)=>j>0&&j<last&&Math.abs(v-ref[j])>eps);
+  if(i>0){const ahead=net[i]>ref[i];cues.push(at(ahead?'lead':'trail',i,ahead?'La stratégie passe devant l’achat-conservation.':'La stratégie passe derrière l’achat-conservation.'));}
+ }
+ let label;
+ if(id==='toll'){
+  const grossReturn=finite(r.grossReturn)?r.grossReturn:gross?gross.at(-1)-gross[0]:null;
+  label=finite(grossReturn)&&finite(netReturn)?'Bilan : '+pct(grossReturn)+' brut, '+pct(netReturn)+' net.': 'Rendement net : '+pct(netReturn)+'.';
+  if(Number.isInteger(r.trades)&&r.trades>=0)label+=' '+r.trades+' ajustement'+(r.trades===1?'':'s')+' simulé'+(r.trades===1?'':'s')+'.';
+ }else if(id==='rift')label='Baisse maximale depuis un pic : '+pct(maxDD,false)+'. Limite : 12 %.';
+ else if(id==='lab')label='Écart final avec l’achat-conservation : '+(finite(gap)?points(gap):'indisponible')+'.';
+ else label='Rendement net final : '+pct(netReturn)+'.';
+ const kind=pass===true?'victory':pass===false?'defeat':'neutral';
+ cues.push(at(kind,last,label,true));
+ return cues;
+}
+const api=Object.freeze({derive});
+if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.BattleCues=api;
+})(typeof globalThis==='undefined'?this:globalThis);
+
+(function(root){
+'use strict';
+const VERSION='D1',FEE=30,ASSET='original',EPS=1e-10;
+const regimes=Object.freeze([
+ {id:'trend',room:'gate',label:'Tendance'},
+ {id:'chop',room:'toll',label:'Marché agité'},
+ {id:'crash',room:'rift',label:'Décrochage'},
+ {id:'shift',room:'lab',label:'Changements de régime'}
+].map(Object.freeze));
+const presets=Object.freeze([
+ {name:'Trend Follower',type:'momentum',lookback:6,exposure:.75},
+ {name:'Mean Reversion',type:'reversion',lookback:3,exposure:.8},
+ {name:'Volatility Breakout',type:'formula',lookback:10,exposure:.7,formula:'breakoutGap(10) > 0.4 * volatility(10)'}
+].map(Object.freeze));
+function validDate(date){
+ if(!/^[1-9]\d{3}-\d\d-\d\d$/.test(date))return false;
+ const d=new Date(date+'T00:00:00.000Z');
+ return Number.isFinite(d.getTime())&&d.toISOString().slice(0,10)===date;
+}
+// Frozen D1 algorithm: FNV-1a 32-bit on ASCII date (no local timezone).
+function seedOf(date){
+ let seed=2166136261;
+ for(const ch of date)seed=Math.imul(seed^ch.charCodeAt(0),16777619)>>>0;
+ return seed;
+}
+function parse(token){
+ if(typeof token!=='string')return null;
+ const m=/^#?D1:([1-9]\d{3}-\d\d-\d\d)(?::(0|-?[1-9]\d{0,4}))?$/.exec(token);
+ if(!m||m[0]!==token||!validDate(m[1]))return null;
+ const date=m[1],target=m[2]===undefined?null:Number(m[2]);
+ if(target!==null&&Math.abs(target)>20000)return null;
+ const seed=seedOf(date),r=regimes[seed%regimes.length];
+ return Object.freeze({id:VERSION+':'+date,date,seed,room:r.room,regime:r.label,target});
+}
+function today(now=new Date()){
+ if(typeof now!=='number'&&(!(now instanceof Date)||!Number.isFinite(now.getTime())))return null;
+ const date=new Date(now);
+ return Number.isFinite(date.getTime())?parse(VERSION+':'+date.toISOString().slice(0,10)):null;
+}
+function verify(model){
+ const source=parse(model?.id);
+ if(!source||source.target!==null||source.date!==model.date||source.seed!==model.seed||source.room!==model.room||source.regime!==model.regime)throw Error('Défi D1 invalide.');
+ return source;
+}
+function simulate(engine,model,strategy){
+ verify(model);
+ strategy=engine.validate(strategy);
+ if(strategy.type==='bot')throw Error('Le défi D1 exige une règle fondée sur les prix passés, pas un plan bot pré-calculé.');
+ const x=engine.expedition(model.room,[{strategy,weight:1,asset:ASSET}],{seed:model.seed,cost:FEE});
+ return {...x,room:{...x.room,rule:'Rendement net > achat-conservation',cost:FEE},pass:x.result.net>x.baseline.net+EPS,model,regime:model.regime,id:model.id};
+}
+function score(result){
+ if(!Number.isFinite(result?.net))throw Error('Score indisponible.');
+ const value=Math.round(result.net*10000);return Object.is(value,-0)?0:value;
+}
+function token(model,result){
+ const id=verify(model).id;
+ if(result===undefined)return id;
+ const code=id+':'+score(result);
+ if(!parse(code))throw Error('Score hors barème.');
+ return code;
+}
+const thresholds=Object.freeze({fees:.01,drawdown:.12,cashShare:.75});
+function badge(x){
+ const r=x?.result;
+ if(!r)return {code:'none',title:'Sans combat',label:'Aucun résultat simulé.'};
+ const drag=r.grossReturn-r.net;
+ if(drag>=thresholds.fees||(drag>EPS&&r.grossReturn>EPS&&r.net<=EPS))
+  return {code:'fees',title:'Trop de friction',label:'L’écart brut/net atteint 1 point, ou les frais effacent un rendement brut positif.'};
+ if(r.maxDD>thresholds.drawdown)return {code:'drawdown',title:'Armure fissurée',label:'Le capital a perdu plus de 12 % depuis son pic.'};
+ const p=r.positions;
+ if(Array.isArray(p)&&p.length&&Array.from(p).every(Number.isFinite)&&p.filter(v=>v<=EPS).length/p.length>=thresholds.cashShare)
+  return {code:'cash',title:'En retrait',label:'Liquidités complètes sur au moins 75 % des barres simulées.'};
+ const won=Number.isFinite(x.baseline?.net)&&r.net>x.baseline.net+EPS;
+ return won?{code:'benchmark_win',title:'Référence battue',label:'Le rendement net dépasse celui de l’achat-conservation.'}:
+ {code:'benchmark_loss',title:'Référence non battue',label:'Le rendement net ne dépasse pas celui de l’achat-conservation.'};
+}
+const title=x=>badge(x).title,label=x=>badge(x).label;
+const api=Object.freeze({VERSION,FEE,ASSET,parse,today,simulate,presets,score,token,badge,title,label,thresholds});
+if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.Daily=api;
+})(typeof globalThis==='undefined'?this:globalThis);
+
+(function(root){
+'use strict';
+const WIDTH=1200,HEIGHT=675;
+const COAL='#111511',IVORY='#f5efe3',ORANGE='#ff684a',DIM='#cbc4b3';
+const SANS='system-ui,-apple-system,"Segoe UI",sans-serif',MONO='ui-monospace,Menlo,Consolas,monospace';
+const COPY={
+ en:{day:'DAILY CHALLENGE',net:'NET RETURN',ref:'BUY & HOLD',risk:'MAX DRAWDOWN',
+      fees:'FEES PAID',feesBase:'of initial capital',play:'REPLAY THIS DAY',sim:'Fictional market · simulated result',
+      titles:{ahead:'Beat buy & hold',behind:'Trailed buy & hold',level:'Matched buy & hold',defensive:'Kept losses in check',profitable:'Finished in profit',survived:'Survived the ordeal',failed:'The market hit back'}},
+ fr:{day:'DÉFI DU JOUR',net:'RENDEMENT NET',ref:'ACHAT-CONSERVATION',risk:'PERTE MAXIMALE',
+      fees:'FRAIS PAYÉS',feesBase:'du capital initial',play:'REJOUER CE DÉFI',sim:'Marché fictif · résultat simulé',
+      titles:{ahead:'Référence battue',behind:'Derrière la référence',level:'À égalité avec la référence',defensive:'Pertes contenues',profitable:'Terminé en gain',survived:'Épreuve surmontée',failed:'Le marché a répliqué'}}
+};
+function bps(x,min,max){
+ if(!Number.isSafeInteger(x)||x<min||x>max)throw new RangeError('Invalid basis point value.');
+ return Object.is(x,-0)?0:x;
+}
+function date(value){
+ if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value))throw new RangeError('Invalid challenge date.');
+ const t=new Date(value+'T00:00:00Z');
+ if(Number.isNaN(t.valueOf())||t.toISOString().slice(0,10)!==value)throw new RangeError('Invalid challenge date.');
+ return value;
+}
+function link(raw,day){
+ if(raw==null||raw==='')return '';
+ if(typeof raw!=='string'||raw.length>384||/[\x00-\x20\x7f]/.test(raw))throw new RangeError('Invalid replay URL.');
+ let url;try{url=new URL(raw);}catch{throw new RangeError('Invalid replay URL.');}
+ if(url.protocol==='file:')return ''; // Never print the local file name.
+ if(url.protocol!=='https:'&&!(url.protocol==='http:'&&['127.0.0.1','localhost','[::1]'].includes(url.hostname)))throw new RangeError('Invalid replay URL.');
+ if(url.username||url.password)throw new RangeError('Invalid replay URL.');
+ // Do not export arbitrary query parameters or fragments that may encode private data.
+ const daily=/(^|[=/:-])\d{4}-\d{2}-\d{2}$/;
+ for(const [k,v] of [...url.searchParams])if(!/^(day|daily|d|date|challenge)$/i.test(k)||!daily.test(v)||!v.endsWith(day))url.searchParams.delete(k);
+ const fragment=/^(#D1:)(\d{4}-\d{2}-\d{2})(?::(?:-?\d{1,6}))?$/.exec(url.hash);
+ if(fragment&&fragment[2]===day)url.hash='D1:'+day;
+ else if(url.hash&&(!/^(#daily(?:[=:/-])?|#day(?:[=:/-])?|#d(?:[=:/-])?|#ad(?:[0-9]+[-:/=])?|#)\d{4}-\d{2}-\d{2}$/i.test(url.hash)||!url.hash.endsWith(day)))url.hash='';
+ return url.toString().replace(/^https?:\/\//,'').replace(/\/$/,'');
+}
+function validate(input){
+ if(!input||typeof input!=='object'||!Object.hasOwn(COPY,input.lang))throw new TypeError('Invalid daily card.');
+ const {lang}=input,day=date(input.day),netBps=bps(input.netBps,-10000,999999),benchmarkBps=bps(input.benchmarkBps,-10000,999999);
+ const drawdownBps=bps(input.drawdownBps,0,10000),feeBps=bps(input.feeBps,0,999999);
+ const badgeCode=netBps>benchmarkBps?'ahead':netBps<benchmarkBps?'behind':'level';
+ const rawBadge=typeof input.badge==='string'?input.badge.trim():'';
+ const badge=Object.hasOwn(COPY[lang].titles,rawBadge)?COPY[lang].titles[rawBadge]:
+  rawBadge.length>0&&rawBadge.length<=42&&!/[\p{C}]/u.test(rawBadge)?rawBadge:COPY[lang].titles[badgeCode];
+ return {lang,day,netBps,benchmarkBps,drawdownBps,feeBps,badge,url:link(input.url,day)};
+}
+function percent(value,signed,lang){
+ const n=(Math.abs(value)/100).toFixed(2).replace('.',lang==='fr'?',':'.');
+ return (value<0?'−':signed&&value>0?'+':'')+n+(lang==='fr'?' %':'%');
+}
+function size(c,v,x,y,w,font=MONO,px=28,ink=IVORY,weight=800,min=14){
+ c.textAlign='left';c.textBaseline='alphabetic';c.fillStyle=ink;
+ c.font=weight+' '+px+'px '+font;
+ while(px>min&&c.measureText(v).width>w)c.font=weight+' '+(--px)+'px '+font;
+ c.fillText(v,x,y,w);
+}
+function box(c,x,y,w,h,fill){c.fillStyle=fill;c.fillRect(x,y,w,h);}
+function line(c,x,y,z,w,ink='#545547',thickness=1){
+ c.beginPath();c.moveTo(x,y);c.lineTo(z,w);c.lineWidth=thickness;c.strokeStyle=ink;c.stroke();
+}
+function poly(c,p,ink){
+ c.beginPath();c.moveTo(...p[0]);p.slice(1).forEach(pt=>c.lineTo(...pt));c.closePath();c.fillStyle=ink;c.fill();
+}
+function sigil(c,img){
+ box(c,0,0,WIDTH,HEIGHT,COAL);
+ if(img){
+  const h=496,w=h*img.naturalWidth/img.naturalHeight;
+  c.save();c.globalAlpha=.72;c.drawImage(img,957-w*.65,0,w,h);c.restore();
+ }
+ const fade=c.createLinearGradient(0,0,WIDTH,0);
+ fade.addColorStop(0,COAL);fade.addColorStop(.58,COAL);fade.addColorStop(.76,'rgba(17,21,17,.42)');fade.addColorStop(1,'rgba(17,21,17,.28)');
+ box(c,0,0,WIDTH,HEIGHT,fade);
+ for(const [r,a,b,ink] of [[137,.1,2.1,'#716052'],[137,2.29,5.9,'#716052'],[117,-.5,.9,ORANGE],[117,2.2,4.7,ORANGE],[95,.15,6.1,'#6d6c57']]){
+  c.beginPath();c.arc(973,239,r,a,b);c.lineWidth=r===117?3:1;c.strokeStyle=ink;c.stroke();
+ }
+ poly(c,[[973,117],[1071,239],[973,362],[875,239]],'#6b6550');
+ poly(c,[[973,122],[1065,239],[973,356],[881,239]],COAL);
+ poly(c,[[973,137],[1053,239],[973,279],[893,239]],'#373b2e');
+ poly(c,[[973,279],[1053,239],[973,342],[893,239]],'#212b21');
+ poly(c,[[973,202],[1007,239],[973,273],[939,239]],ORANGE);
+ poly(c,[[973,220],[991,239],[973,257],[955,239]],IVORY);
+ for(let i=0;i<8;i++){const ang=i*Math.PI/4;line(c,973+146*Math.cos(ang),239+146*Math.sin(ang),973+153*Math.cos(ang),239+153*Math.sin(ang),'#a49275');}
+}
+function paint(c,d,img){
+ const t=COPY[d.lang];
+ sigil(c,img);
+ c.strokeStyle='#7b6e59';c.lineWidth=1;c.strokeRect(21.5,21.5,1157,632);
+ line(c,48,77,93,77,ORANGE,4);
+ size(c,'ALPHA DUNGEON  /  '+t.day,108,88,680,MONO,30,IVORY,850);
+ size(c,d.day,908,88,243,MONO,34,DIM,750);
+ size(c,d.badge,47,177,765,SANS,70,IVORY,900);
+ size(c,t.net,48,233,530,MONO,31,DIM,800);
+ size(c,percent(d.netBps,true,d.lang),42,362,765,SANS,129,d.netBps<0?ORANGE:IVORY,950);
+ line(c,48,397,1151,397,'#89836b');
+ box(c,47,418,1106,141,'#1c221a');
+ line(c,423,431,423,547,'#656150');line(c,790,431,790,547,'#656150');
+ for(const [x,caption,value] of [
+  [66,t.ref,percent(d.benchmarkBps,true,d.lang)],[440,t.risk,percent(d.drawdownBps,false,d.lang)],[808,t.fees,percent(d.feeBps,false,d.lang)]
+ ]){
+  size(c,caption,x,457,325,MONO,29,DIM,800);
+  size(c,value,x,515,330,SANS,52,IVORY,900);
+ }
+ size(c,t.feesBase,808,544,331,SANS,28,DIM,650);
+ const target=d.url||d.day;
+ size(c,t.play,48,599,380,MONO,31,ORANGE,900);
+ size(c,t.sim,462,599,689,SANS,27,DIM,650);
+ size(c,target,48,640,1102,MONO,36,IVORY,750,24);
+}
+function art(){
+ return new Promise(resolve=>{
+  if(typeof root.Image!=='function'){resolve(null);return;}
+  const i=new root.Image();
+  const finish=value=>{clearTimeout(timer);i.onload=null;i.onerror=null;resolve(value);};
+  const timer=setTimeout(()=>finish(null),900);
+  i.onload=()=>finish(i.naturalWidth>0&&i.naturalHeight>0?i:null);
+  i.onerror=()=>finish(null);
+  i.src='./ordeal-bg.svg';
+ });
+}
+function render(score,img){
+ const canvas=root.document.createElement('canvas');
+ canvas.width=WIDTH;canvas.height=HEIGHT;
+ const c=canvas.getContext('2d',{alpha:false});
+ if(!c||typeof canvas.toBlob!=='function')throw Error('PNG export unavailable.');
+ paint(c,score,img);
+ return new Promise((resolve,reject)=>{
+  try{canvas.toBlob(blob=>blob?resolve(blob):reject(Error('PNG export failed.')),'image/png');}
+  catch(e){reject(e);}
+ });
+}
+async function png(input){
+ const score=validate(input);
+ if(!root.document)throw Error('A browser is required to export the card.');
+ const img=await art();
+ try{return await render(score,img);}catch(e){if(!img)throw e;return render(score,null);}
+}
+const api={WIDTH,HEIGHT,validate,png};
+if(typeof module!=='undefined'&&module.exports)module.exports=api;
+else root.DailyCard=api;
+})(typeof globalThis==='undefined'?this:globalThis);
+
+(function(root){
+'use strict';
+const key='alphaDungeon.locale.v1';
+let lang='en';
+try{if(root.localStorage?.getItem(key)==='fr')lang='fr';}catch{}
+const dictionary=Object.assign(Object.create(null),{
+ 'MARCHÉ FICTIF':'SIMULATED MARKET','Défi 30 pb':'30 bps Challenge','Défi AD1':'AD1 Challenge',
+ 'Même marché, 30 pb par ajustement. Pas de classement officiel.':'Same market, 30 bps per adjustment. No official leaderboard.',
+ 'Quitter':'Exit','NET SIMULÉ':'SIMULATED NET','TA STRATÉGIE':'YOUR STRATEGY','Lancer le duel':'Run duel',
+ 'Ex. : investir si le prix dépasse sa moyenne sur 20 barres.':'Example: invest when price is above its 20-bar average.',
+ 'Utiliser l’exemple':'Use example','Escouade':'Squad','Rendement net':'Net return','Avant frais':'Before fees',
+ 'Perte depuis le pic':'Max drawdown','Référence nette':'Benchmark net','● Escouade':'● Squad',
+ '┄ Référence achat-conservation':'┄ Buy & hold benchmark','Débrief du duel':'Duel debrief','Actions et détails':'Actions and details',
+ 'Défier un ami':'Challenge a friend','Salle suivante':'Next room','Comparer à 6 pb':'Compare at 6 bps',
+ 'PARCOURS':'CAMPAIGN','04 SALLES':'04 ROOMS','Fermer':'Close','La forge':'The forge','Ton escouade':'Your squad',
+ 'Une stratégie et un actif par chevalier. Répartis 100 % du capital. La ligne de l’arène passe en priorité pour le premier chevalier.':'One strategy and asset per knight. Allocate 100% of starting capital. The arena input overrides the first knight’s strategy.',
+ 'Ajouter un chevalier':'Add a knight','Équilibrer':'Equal weights','Reliques':'Relics',
+ 'Les victoires ajoutent des leçons à ton grimoire sur cet appareil.':'Wins save lessons to your journal on this device.',
+ 'Retour':'Back','Forge sans code':'No-code forge','Crée ta stratégie':'Build your strategy',
+ 'Choisis quand ton chevalier investit. Tu n’as rien à programmer.':'Choose when your knight invests. No programming required.',
+ 'Parcourir la bibliothèque':'Browse the library','Ajouter une condition':'Add condition','Pour investir…':'To invest…',
+ 'Toutes les conditions doivent être vraies (ET)':'All conditions must hold (AND)','Une seule condition suffit (OU)':'Any condition can hold (OR)',
+ 'Capital investi si le signal est vrai (%)':'Capital invested when true (%)','Part du capital de ce chevalier, pas de toute l’escouade.':'Share of this knight’s capital, not the whole squad.',
+ 'Ta stratégie, en clair':'Your strategy in plain language','Équiper et retourner au combat':'Equip and return to battle',
+ 'Les archives de la forge':'Forge archives','Bibliothèque de stratégies':'Strategy library','Indicateurs':'Indicators','Formules':'Formulas',
+ 'Recettes':'Recipes','Chercher':'Search','Famille':'Family','Toutes':'All','Voir 24 blocs de plus':'Show 24 more blocks',
+ 'J’ai reçu un code de défi':'I have a challenge code','Code de défi':'Challenge code','Rejouer le défi':'Play challenge',
+ 'À ton tour de lancer le défi':'Your turn to issue a challenge','Code à partager':'Share code','Copier':'Copy',
+ 'Lien de revanche':'Rematch link','Copier le lien':'Copy link',
+ 'Le lien suit les droits d’accès du jeu. Le code se rejoue sur toute copie compatible, même hors ligne.':'The link follows the game’s access permissions. Replay the code in any compatible copy, even offline.',
+ 'Carte de score pour X':'Scorecard for X','Télécharger le PNG':'Download PNG','Partager l’image…':'Share image…',
+ 'Aucune publication automatique. Tu peux joindre le PNG à ton post.':'Nothing posts automatically. Attach the PNG to your own post.',
+ 'Comment fonctionne la simulation ?':'How does the simulation work?',
+ 'Prix entièrement fictifs, positions longues ou cash, sans levier ni ordres réels. Chaque chevalier démarre avec sa part du capital : pas de rééquilibrage entre les chevaliers. Le gain et la perte maximale se calculent sur le capital total, pas sur la moyenne des scores.':'Synthetic prices, long or cash, no leverage or real trades. Each knight gets a starting allocation; no cross-knight rebalancing. Return and drawdown use the total portfolio, not an average of scores.',
+ 'Plusieurs actifs ne garantissent pas la diversification : deux chevaliers peuvent encore chuter ensemble. Une victoire n’atteste pas qu’une stratégie est rentable sur des données réelles. En dehors du jeu, il faut la confronter à des périodes non utilisées pour la construire et à des frais plausibles.':'Different assets don’t guarantee diversification: two knights can still fall together. A win does not prove a real edge. Evaluate on unseen periods with realistic trading costs.',
+ 'Le Portail':'The Gate','Portail':'Gate','Le Gardien':'The Guardian','La Salle des Péages':'The Toll Room','Péages':'Tolls','Le Percepteur':'The Collector',
+ 'La Faille':'The Rift','Faille':'Rift','Le Titan':'The Titan','Le Miroir':'The Mirror','Miroir':'Mirror','Le Mimétique':'The Mimic',
+ 'PRÊT AU DUEL':'READY','Combat en cours':'Battle underway','Victoire':'Victory','Défaite':'Defeat','Rejouer':'Replay','Duel en cours':'Duel underway',
+ 'Tendance · bruit de fond':'Trend · background noise','Marché haché · frais élevés':'Choppy market · high fees',
+ 'Décrochage · risque de chute':'Selloff · drawdown risk','Tendance par vagues · référence passive':'Shifting trend · passive benchmark',
+ 'Une tendance se dessine, avec des à-coups.':'A trend emerges, with a few jolts.',
+ 'Ça monte puis ça redescend. Multiplier les allers-retours coûte cher.':'Up, then down. Frequent round trips get expensive.',
+ 'Un choc interrompt le marché. Surveille ce que tu risques de rendre depuis ton pic.':'A shock breaks the market. Watch what you give back from the peak.',
+ 'Le marché change de rythme. Il faut battre l’achat-conservation, frais compris.':'The market changes pace. Beat buy and hold after fees.',
+ 'FRANCHISSEMENT':'BREAKOUT','FROTTEMENTS':'FRICTION','RÉFÉRENCE':'BENCHMARK','BILAN':'RESULT',
+ 'Boss vaincu':'Boss defeated','Le boss résiste':'Boss survives','Les frais font basculer le verdict':'Fees flip the verdict',
+ 'Nouveau record sur ce défi.':'New personal best.','Score battu.':'Score beaten.','Égalité au centième de point.':'Tied to the basis point.',
+ 'Le score à battre tient toujours.':'The target still stands.','Peux-tu battre le boss des frais ?':'Can you beat the fee boss?',
+ 'Actif fictif':'Synthetic asset','Part %':'Weight %','Stratégie':'Strategy','Ma formule':'My formula','Retirer':'Remove',
+ 'Formule d’entrée':'Entry formula','Exposition si vraie (%)':'Exposure when true (%)',
+ 'Une ligne, par exemple close > sma(20). Fenêtres de 2 à 20 ; le prix est la dernière clôture connue.':'One line, e.g. close > sma(20). Use a 2–20 bar window; price means the last known close.',
+ 'Éclaireur':'Scout','Guetteur':'Watcher','Alchimiste':'Alchemist','Relique débloquée':'Relic unlocked','Relique obtenue':'Relic earned',
+ 'Indice pour ta revanche':'Hint for the rematch','La leçon du boss':'The boss’s lesson','La Boussole du veilleur':'The Watcher’s Compass',
+ 'La Balance du percepteur':'The Collector’s Scales','Le Bouclier de la Faille':'The Rift Shield','Le Miroir de l’oisif':'The Idle Mirror',
+ 'Corrélation des rendements nets par barre, sur ce seul scénario. Un résultat proche de zéro ne garantit pas la diversification.':'Per-bar net-return correlation in this scenario only. A value near zero does not establish diversification.',
+ 'Le capital passe au-dessus du départ.':'Capital moves above its starting value.',
+ 'Le capital passe sous le niveau de départ.':'Capital moves below its starting value.',
+ 'Le brut reste positif, mais le net passe sous le capital de départ.':'Gross remains positive, but net falls below starting capital.',
+ 'La baisse depuis le pic franchit 12 %.':'Drawdown exceeds 12%.',
+ 'La stratégie passe devant l’achat-conservation.':'Strategy pulls ahead of buy and hold.',
+ 'La stratégie passe derrière l’achat-conservation.':'Strategy falls behind buy and hold.',
+ 'Copié.':'Copied.','Texte sélectionné. Copie-le depuis ton clavier.':'Text selected. Copy it using your keyboard.',
+ 'Préparation de ta carte…':'Preparing your scorecard…','PNG 1200 × 675 prêt.':'1200 × 675 PNG ready.',
+ 'Impossible de créer le PNG ici. Ton code de revanche reste disponible.':'Could not create a PNG here. Your challenge code still works.',
+ 'Le partage direct a échoué. Utilise Télécharger le PNG.':'Native sharing failed. Use Download PNG.',
+ 'Code invalide ou incompatible. Exemple : AD1:-227.':'Invalid or incompatible challenge code. Example: AD1:-227.',
+ 'Ce lien ne contient pas un défi compatible.':'This link does not contain a compatible challenge.',
+ 'Colle une seule ligne, de 240 caractères au maximum.':'Paste one line, up to 240 characters.',
+ 'Formule invalide : indicateur(n), nombres, + − * / et une comparaison.':'Invalid formula: use indicator(n), numbers, + − * / and a comparison.',
+ 'Le jeu n’exécute pas de script complet.':'The game does not execute full scripts.',
+ 'Carte du donjon':'Dungeon map','Choisir une salle':'Choose a room','Règles du duel':'Duel rules','Carte de score à publier':'Shareable scorecard',
+ 'Courbes du capital net et de la référence':'Net and benchmark equity curves',
+ 'Sentinelle':'Sentinel','Contre-courant':'Contrarian','Marché du donjon':'Dungeon market','Actions fictives':'Synthetic equities',
+ 'Obligations fictives':'Synthetic bonds','Crypto fictive':'Synthetic crypto',
+ 'Une tendance, du bruit. Ta stratégie doit faire mieux que rester à zéro, frais compris.':'A trend with noise. Beat cash after fees.',
+ 'Même marché agité pour tous. Chaque ajustement de position coûte plus cher.':'The same choppy market for everyone. Each position change costs more.',
+ 'Le marché décroche sans prévenir. Ton capital ne doit pas perdre plus de 12 % depuis son pic.':'The market drops without warning. Do not lose over 12% from the peak.',
+ 'Le marché évolue par vagues. Fais mieux que l’achat-conservation au même coût.':'The market moves in waves. Beat buy and hold at the same fees.',
+ 'La somme des poids doit être égale à 100 %.':'Weights must sum to 100%.',
+ 'Une comparaison <, >, <= ou >= est requise.':'A comparison (<, >, <=, >=) is required.',
+ 'Écris une comparaison, par exemple return(5) > 0.01.':'Enter a condition, e.g. return(5) > 0.01.'
+});
+const segments=[
+ ['Boss · ','Boss · '],['Objectif : ','Objective: '],['Rendement net final : ','Final net return: '],['Rendement net : ','Net return: '],
+ ['Rendement net > achat-conservation','Net return > buy and hold'],['Rendement net > 0 % avec 30 pb','Net return > 0% at 30 bps'],
+ ['Rendement net > 0 %','Net return > 0%'],['Drawdown max ≤ 12 %','Max drawdown ≤ 12%'],['Score à battre : ','Target to beat: '],
+ ['Ton record : ','Your best: '],['Ton score : ','Your score: '],['Bilan : ','Result: '],[' brut',' gross'],[' net.',' net.'],
+ [' ajustements simulés',' simulated adjustments'],[' ajustement simulé',' simulated adjustment'],
+ [' par ajustement du montant échangé, sortie comprise.',' per adjustment on notional traded, including exit.'],
+ ['Un écart brut/net apparaît : ','A gross/net gap appears: '],['Point de plus forte baisse : ','Largest drop: '],
+ ['Baisse maximale depuis un pic : ','Maximum drawdown: '],['Perte maximale depuis le pic : ','Maximum drawdown: '],
+ [' depuis le pic.',' from peak.'],['Limite : ','Limit: '],['Écart final avec l’achat-conservation : ','Final gap versus buy and hold: '],
+ ['Écart avec la référence au même coût : ','Gap versus benchmark at the same fees: '],['Résultat après frais : ','After fees: '],
+ ['À venir · ','Next · '],['Chevaliers ','Knights '],[' et ',' and '],['Chevalier ','Knight '],[' barres)',' bars)'],
+ ['corrélation non calculable (série plate ou données manquantes)','correlation unavailable (flat or missing series)'],
+ ['corrélation ','correlation '],['ensemble exposés ','both exposed '],[' du temps simulé',' of simulated time'],
+ [' du capital initial',' of starting capital'],[' net pour ce chevalier',' net for this knight'],
+ ['test passé','passed'],['test échoué','failed'],[' victoire',' win'],[' tentées',' attempted'],
+ ['Même marché et mêmes règles : ','Same market and rules: '],[' contre ',' versus '],['Le score officiel ne change pas.','The official score is unchanged.'],
+ ['Mon score au boss des frais : ','My fee boss score: '],['Même marché, mêmes frais. Tu fais mieux ?','Same market, same fees. Can you beat it?'],
+ ['code de revanche','rematch code'],['indisponible','unavailable']
+];
+const lessons=[
+ ['Une hausse sur une seule série peut suffire à gagner ici. Avant d’ajouter un filtre, garde ta formule fixe et essaie une autre période que celle qui t’a donné l’idée.','One rising series may be enough here. Before adding a filter, keep your formula fixed and try an unseen period.'],
+ ['Une bonne idée brute peut perdre après frais. Essaie une fenêtre plus longue ou un seuil de déclenchement plus exigeant, puis compare le nombre d’ajustements et le net.','A gross winner can lose after fees. Try a longer window or a tougher trigger, then compare turnover and net return.'],
+ ['Un portefeuille peut finir en hausse après avoir subi une forte chute. Réduis une exposition ou combine des profils, puis vérifie la perte depuis le pic sur le capital total.','A portfolio can finish green after a deep drop. Reduce exposure or combine profiles, then measure drawdown on total equity.'],
+ ['Gagner de l’argent ne veut pas dire apporter quelque chose. Compare ta stratégie à l’achat-conservation sur les mêmes actifs, avec les mêmes poids de départ et les mêmes frais.','Making money is not the same as adding value. Compare against buy and hold using the same assets, weights, and fees.']
+];
+Object.assign(dictionary,Object.fromEntries(lessons));
+const cueStarts=/^(?:Objectif|Rendement net|Boss ·|Score à battre|Ton record|Ton score|Bilan|Un écart|Point de|Baisse maximale|Perte maximale|Écart |Résultat après|À venir|Chevaliers? |Même marché et mêmes règles|Mon score|Formule invalide|Le Portail,|La Salle des Péages,|La Faille,|Le Miroir,|Alpha Dungeon :|\d+ ajustement|\d+ victoire|Salle 0)/;
+function toEn(s){
+ if(dictionary[s])return dictionary[s];
+ if(s.startsWith('Objectif : ')&&s.endsWith('.')){
+  const goal=s.slice(11,-1);
+  const goals={'Rendement net > 0 %':'Net return > 0%','Rendement net > 0 % avec 30 pb':'Net return > 0% at 30 bps','Drawdown max ≤ 12 %':'Max drawdown ≤ 12%','Rendement net > achat-conservation':'Net return > buy and hold'};
+  if(goals[goal])return 'Objective: '+goals[goal]+'.';
+ }
+ if(s.endsWith(' Le jeu n’exécute pas de script complet.')){
+  const suffix=' Le jeu n’exécute pas de script complet.';
+  return toEn(s.slice(0,-suffix.length))+' '+dictionary[suffix.trim()];
+ }
+ if(/^Escouade · \d+$/.test(s))return s.replace('Escouade','Squad');
+ if(!cueStarts.test(s))return s;
+ let out=s.replace(/^Salle (\d+)/,'Room $1');
+ if(out.startsWith('Next')||s.startsWith('À venir')||s.startsWith('Boss ·')||s.includes(', test ')){
+  for(const [a,b] of Object.entries(dictionary))if(a.length>4)out=out.replaceAll(a,b);
+ }
+ for(const [a,b] of segments)out=out.replaceAll(a,b);
+ return out.replaceAll(/(\d) pb\b/g,'$1 bps');
+}
+function text(input,language=lang){
+ if(typeof input!=='string'||language!=='en')return input;
+ const core=input.trim();if(!core)return input;
+ return input.replace(core,()=>toEn(core));
+}
+const source=new WeakMap(),attrs=new WeakMap();
+function update(cache,item,current,set){
+ const prev=cache.get(item);
+ if(!prev||prev.rendered!==current){cache.set(item,{original:current,rendered:current});}
+ const next=cache.get(item),rendered=text(next.original);
+ if(rendered!==current)set(rendered);
+ next.rendered=rendered;
+}
+const skip='script,style,pre,code,textarea,[data-no-l10n]';
+const localizedAttrs=['placeholder','aria-label','alt','title'];
+function apply(parent=root.document){
+ if(!parent)return lang;
+ const visit=node=>{
+  if(node.nodeType===3){update(source,node,node.nodeValue,v=>{node.nodeValue=v;});return;}
+  if(node.nodeType===1){
+   if(node.matches(skip))return;
+   let byAttr=attrs.get(node);if(!byAttr){byAttr=new Map();attrs.set(node,byAttr);}
+   for(const name of localizedAttrs){
+    const value=node.getAttribute(name);
+    if(value!==null)update(byAttr,name,value,v=>node.setAttribute(name,v));
+   }
+  }
+  for(const child of node.childNodes||[])visit(child);
+ };
+ if(parent.nodeType!==1||!parent.closest(skip))visit(parent);
+ if(root.document?.documentElement)root.document.documentElement.lang=lang;
+ return lang;
+}
+function set(next){
+ if(next!=='en'&&next!=='fr')return lang;
+ lang=next;try{root.localStorage?.setItem(key,next);}catch{}
+ return apply();
+}
+const api=Object.freeze({get:()=>lang,set,text,apply});
+if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.ArcadeLang=api;
+})(typeof globalThis==='undefined'?this:globalThis);
+
+(function(root){
+'use strict';
+const finite=Number.isFinite;
+function returns(e){
+ if(!Array.isArray(e)||e.length<2||Array.from(e).some(v=>!finite(v)||v<=0))return null;
+ const r=e.slice(1).map((v,i)=>v/e[i]-1);
+ return r.every(finite)?r:null;
+}
+function pearson(x,y){
+ if(!x||!y||x.length!==y.length)return {correlation:null,n:0};
+ const n=x.length;
+ if(n<2)return {correlation:null,n};
+ // Scale first so centered sums do not overflow even for unusually large valid returns.
+ const normalize=a=>{
+  const scale=a.reduce((m,v)=>Math.max(m,Math.abs(v)),0);
+  if(!scale)return null;
+  const z=a.map(v=>v/scale),mean=z.reduce((s,v)=>s+v,0)/n;
+  return z.map(v=>v-mean);
+ };
+ const a=normalize(x),b=normalize(y);
+ if(!a||!b)return {correlation:null,n};
+ let dot=0,aa=0,bb=0;
+ for(let i=0;i<n;i++){dot+=a[i]*b[i];aa+=a[i]*a[i];bb+=b[i]*b[i];}
+ const denominator=Math.sqrt(aa)*Math.sqrt(bb);
+ return {correlation:denominator?Math.max(-1,Math.min(1,dot/denominator)):null,n};
+}
+function targets(x,n){
+ if(!Array.isArray(x)||x.length!==n||!n||Array.from(x).some(v=>!finite(v)||v<0||v>1))return null;
+ return x;
+}
+function analyze(members){
+ if(!Array.isArray(members))return [];
+ const all=Array.from(members,m=>{const r=returns(m?.result?.equity);return {r,p:targets(m?.result?.positions,r?.length)};});
+ const out=[];
+ for(let a=0;a<all.length;a++)for(let b=a+1;b<all.length;b++){
+  const x=all[a],y=all[b],pair=pearson(x.r,y.r);
+  const overlapN=x.p&&y.p&&x.p.length===y.p.length&&pair.n>0?x.p.length:0;
+  let joint=0;
+  for(let i=0;i<overlapN;i++)if(x.p[i]>0&&y.p[i]>0)joint++;
+  out.push({a,b,...pair,overlap:overlapN?joint/overlapN:null,overlapN});
+ }
+ return out;
+}
+const api=Object.freeze({analyze});
+if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.SquadRisk=api;
+})(typeof globalThis==='undefined'?this:globalThis);
+
+(function(root){
+ 'use strict';
+const engine=typeof module!=='undefined'&&module.exports?require('./engine.cjs'):root.Dungeon;
+const definitions=new Map(engine.indicators.map(m=>[m.id,m]));
+const meta=id=>definitions.get(id);
+const start=()=>({exposure:'50',combine:'all',rules:[{metric:'return',bars:'5',op:'>',threshold:'0'}]});
+function decimal(input,label,min,max){
+ const raw=typeof input==='number'?String(input):typeof input==='string'?input.trim():'';
+ if(!/^-?(?:\d+(?:[.,]\d+)?|[.,]\d+)$/.test(raw)||raw.length>12)throw Error(label+' : entre un nombre.');
+ const v=Number(raw.replace(',','.'));
+ if(!Number.isFinite(v)||v<min||v>max)throw Error(label+' : choisis une valeur entre '+min+' et '+max+'.');
+ return v;
+}
+function build(draft){
+ if(!draft||!Array.isArray(draft.rules)||draft.rules.length<1||draft.rules.length>4)throw Error('Ajoute entre 1 et 4 conditions.');
+ if(!['all','any'].includes(draft.combine))throw Error('Choisis comment combiner tes conditions.');
+ const exposure=decimal(draft.exposure,'Part investie (%)',1,100)/100;
+ const rules=draft.rules.map((r,i)=>{
+  const label='Condition '+(i+1);
+  const m=meta(r?.metric);if(!m||!['>','<'].includes(r.op))throw Error(label+' : choisis un signal et un sens.');
+  const bars=decimal(r.bars,label+', période',2,20);
+  if(!Number.isInteger(bars))throw Error(label+' : la période doit être un nombre entier.');
+  const scale=m.unit==='percent'?100:1;
+  const bound=x=>Number((x*scale).toFixed(8));
+  return {metric:r.metric,bars,op:r.op,threshold:decimal(r.threshold,label+', seuil'+(scale===100?' (%)':''),bound(m.minThreshold),bound(m.maxThreshold))/scale};
+ });
+ return {name:'Stratégie de la forge',type:'rules',lookback:5,exposure,combine:draft.combine,rules};
+}
+function explain(strategy){
+ const percent=v=>(v*100).toLocaleString('fr-FR',{maximumFractionDigits:6})+' %';
+ const cond=strategy.rules.map(r=>{
+  const cmp=r.op==='>'?'dépasse':'est inférieur à';
+  if(!['return','smaGap'].includes(r.metric)){const m=meta(r.metric);return '« '+m.name+' » sur '+r.bars+' périodes '+cmp+' '+(m.unit==='percent'?percent(r.threshold):r.threshold.toLocaleString('fr-FR')) ;}
+  return r.metric==='return'?'le rendement sur '+r.bars+' périodes '+cmp+' '+percent(r.threshold):
+   'l’écart entre le prix et sa moyenne sur '+r.bars+' périodes '+cmp+' '+percent(r.threshold);
+ });
+ return 'J’investis '+percent(strategy.exposure)+' de mon capital si '+cond.join(strategy.combine==='all'?' ET si ':' OU si ')+'. Sinon, je reste en liquidités.';
+}
+function condition(id){
+ const m=meta(id);if(!m)throw Error('Indicateur inconnu.');
+ const n=m.exampleThreshold*(m.unit==='percent'?100:1);
+ return {metric:id,bars:String(m.defaultBars),op:['rsi','zScore','volatility','downsideVol','maxDrawdown','medianGap'].includes(id)?'<':'>',threshold:String(Number(n.toFixed(7)))};
+}
+const api={start,build,explain,meta,condition};
+if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.Forge=api;
+})(typeof globalThis==='undefined'?this:globalThis);
+
+
+
+
+(function(root){
+'use strict';
+const WIDTH=1200, HEIGHT=675;
+const MONO='ui-monospace, Menlo, Consolas, monospace';
+const SANS='system-ui, -apple-system, "Segoe UI", sans-serif';
+const COAL='#111511', IVORY='#f5efe3', EMBER='#ff684a';
+const signed=(bps)=> (bps<0?'−':bps>0?'+':'')+(Math.abs(bps)/100).toFixed(2).replace('.',',')+' %';
+function validate(input){
+ if (!input||typeof input!=='object') throw new TypeError('Score indisponible.');
+ const {netBps,grossBps,code}=input;
+ if (!Number.isSafeInteger(netBps)||Math.abs(netBps)>20000||
+     !Number.isSafeInteger(grossBps)||Math.abs(grossBps)>999999||
+     code!=='AD1:'+netBps) throw new RangeError('Score de duel invalide.');
+ return {netBps,grossBps,code};
+}
+function loadLocal(src){
+ return new Promise(resolve=>{
+  if(typeof root.Image!=='function'){resolve(null);return;}
+  const i=new root.Image();
+  const finish=value=>{clearTimeout(timer);i.onload=null;i.onerror=null;resolve(value);};
+  const timer=setTimeout(()=>finish(null),1800);
+  i.onload=()=>finish(i.naturalWidth&&i.naturalHeight?i:null);
+  i.onerror=()=>finish(null);
+  i.src=src;
+ });
+}
+function area(c,x,y,w,h,fill){
+ c.fillStyle=fill;c.fillRect(x,y,w,h);
+}
+function label(c,value,x,y,style={}){
+ const {color=IVORY,size=22,family=SANS,weight=700,max=900}=style;
+ c.textAlign='left';c.textBaseline='alphabetic';c.fillStyle=color;
+ let f=size;c.font=weight+' '+f+'px '+family;
+ while(f>12&&c.measureText(value).width>max){f-=2;c.font=weight+' '+f+'px '+family;}
+ c.fillText(value,x,y);
+}
+function cover(c,img){
+ const f=Math.max(WIDTH/img.naturalWidth,HEIGHT/img.naturalHeight);
+ const w=img.naturalWidth*f,h=img.naturalHeight*f;
+ c.drawImage(img,WIDTH*.81-w*.65,(HEIGHT-h)*.56,w,h);
+}
+function polygon(c,points,color){
+ c.beginPath();c.moveTo(...points[0]);points.slice(1).forEach(p=>c.lineTo(...p));c.closePath();
+ c.fillStyle=color;c.fill();
+}
+function illustration(c,bg){
+ area(c,0,0,WIDTH,HEIGHT,COAL);
+ if(bg){c.save();c.globalAlpha=.88;cover(c,bg);c.restore();}
+ else{
+  c.beginPath();c.arc(973,310,204,.18,Math.PI*1.96);c.lineWidth=2;c.strokeStyle='#7f6a58';c.stroke();
+  c.beginPath();c.arc(973,310,184,-Math.PI*.78,Math.PI*.04);c.lineWidth=4;c.strokeStyle=EMBER;c.stroke();
+  c.beginPath();c.arc(973,310,184,Math.PI*.14,Math.PI*1.12);c.lineWidth=2;c.strokeStyle='#936044';c.stroke();
+  for(let i=0;i<7;i++)rule(c,922+i*16,452,706+i*79,641,'#343c32');
+  for(const y of [465,489,528,585,644])rule(c,688,y,1171,y,'#2d342b');
+ }
+ const shade=c.createLinearGradient(0,0,WIDTH,0);
+ shade.addColorStop(0,'rgba(17,21,17,.99)');shade.addColorStop(.49,'rgba(17,21,17,.95)');
+ shade.addColorStop(.70,'rgba(17,21,17,.35)');shade.addColorStop(1,'rgba(17,21,17,.10)');
+ area(c,0,0,WIDTH,HEIGHT,shade);
+ const base=c.createLinearGradient(0,485,0,675);base.addColorStop(0,'rgba(17,21,17,0)');base.addColorStop(1,'rgba(17,21,17,.87)');area(c,0,485,WIDTH,190,base);
+ // A solid faceted sigil rather than a portrait; every element remains vector at export.
+ polygon(c,[[973,117],[1136,316],[973,518],[810,316]],'#2b342a');
+ polygon(c,[[973,125],[1129,316],[973,511],[817,316]],COAL);
+ polygon(c,[[973,152],[1106,316],[973,484],[840,316]],'#242d24');
+ polygon(c,[[973,152],[1106,316],[973,344]],'#373e31');
+ polygon(c,[[973,152],[973,344],[840,316]],'#474837');
+ polygon(c,[[973,344],[1106,316],[973,484]],'#30372a');
+ polygon(c,[[973,344],[973,484],[840,316]],'#1b231b');
+ rule(c,973,152,1106,316,EMBER,3);
+ rule(c,1106,316,973,484,EMBER,2);
+ rule(c,840,316,973,484,'#988e71',1);
+ rule(c,840,316,973,152,'#88765a',1);
+ rule(c,973,344,973,484,'#5e604b',1);
+ polygon(c,[[973,278],[1025,316],[973,374],[921,316]],COAL);
+ polygon(c,[[973,289],[1009,316],[973,352],[937,316]],EMBER);
+ polygon(c,[[973,299],[990,316],[973,333],[956,316]],IVORY);
+ for(const [x,y,a,b] of [[803,199,1,1],[1139,199,-1,1],[803,433,1,-1],[1139,433,-1,-1]]){
+  rule(c,x,y,x+a*22,y,'#ac816b');rule(c,x,y,x,y+b*14,'#ac816b');
+ }
+}
+function rule(c,x1,y1,x2,y2,stroke,w=1){
+ c.beginPath();c.moveTo(x1,y1);c.lineTo(x2,y2);c.strokeStyle=stroke;c.lineWidth=w;c.stroke();
+}
+function paint(c,score,bg){
+ illustration(c,bg);
+ c.strokeStyle='#766652';c.lineWidth=1;c.strokeRect(21.5,21.5,1157,632);
+ const accent=EMBER;
+ for(const [x,y,a,b] of [[22,22,1,1],[1178,22,-1,1],[22,653,1,-1],[1178,653,-1,-1]]){
+  rule(c,x,y,x+a*26,y,accent,2);rule(c,x,y,x,y+b*26,accent,2);
+ }
+ const title={family:SANS,size:64,weight:900,color:IVORY,max:615};
+ rule(c,63,74,95,74,accent,2);
+ label(c,'ALPHA DUNGEON   /   ÉPREUVE AD1',109,81,{color:IVORY,family:MONO,size:22,max:540});
+ label(c,'Le boss des frais',62,156,title);
+ label(c,'RENDEMENT NET',62,219,{color:accent,family:MONO,size:25});
+ label(c,signed(score.netBps),54,341,{color:score.netBps<0?EMBER:IVORY,size:112,weight:900,family:SANS,max:605});
+ rule(c,64,373,663,373,'#625c4d');
+ label(c,'RENDEMENT BRUT',64,412,{color:'#c5bfac',family:MONO,size:17});
+ label(c,signed(score.grossBps),62,453,{size:35,max:280});
+ rule(c,352,395,352,458,'#625c4d');
+ label(c,'FRAIS SIMULÉS',379,412,{color:'#c5bfac',family:MONO,size:17});
+ label(c,'30 pb',377,453,{size:35,max:245});
+ const blockWidth=Math.max(149,Math.min(295,score.code.length*16+33));
+ area(c,64,503,blockWidth,49,EMBER);
+ label(c,score.code,78,536,{color:COAL,family:MONO,size:27,max:blockWidth-28});
+ label(c,'À TON TOUR DE JOUER',64+blockWidth+18,535,{color:IVORY,family:MONO,size:19,max:315});
+ label(c,'Même scénario pour tous · Marché entièrement fictif',64,601,{color:'#c5bfac',size:22,max:690});
+}
+function render(score,bg){
+ const canvas=root.document.createElement('canvas');
+ canvas.width=WIDTH;canvas.height=HEIGHT;
+ const context=canvas.getContext('2d',{alpha:false});
+ if(!context||typeof canvas.toBlob!=='function') throw Error('Export PNG indisponible dans ce navigateur.');
+ paint(context,score,bg);
+ return new Promise((resolve,reject)=>{
+  try{canvas.toBlob(blob=>blob?resolve(blob):reject(Error('L’image n’a pas pu être exportée.')),'image/png');}
+  catch(e){reject(e);}
+ });
+}
+async function png(input){
+ const score=validate(input);
+ if(!root.document) throw Error('Le navigateur est nécessaire pour créer l’image.');
+ const bg=await loadLocal('./ordeal-bg.svg');
+ try{return await render(score,bg);}
+ catch(error){
+  if(!bg)throw error;
+  return render(score,null);
+ }
+}
+const api={WIDTH,HEIGHT,png,validate};
+if(typeof module!=='undefined'&&module.exports)module.exports=api;
+else root.Scorecard=api;
+})(typeof globalThis==='undefined'?this:globalThis);
+
+</script><script>
+(function(){
+'use strict';
+const {rooms,presets,assets,validate,expedition}=Dungeon;
+const $=id=>document.getElementById(id);
+const mk=(tag,text)=>{const a=document.createElement(tag);if(text!==undefined)a.textContent=text;return a;};
+const alchemist={name:'Alchimiste',type:'rules',lookback:5,exposure:.65,combine:'all',rules:[{metric:'return',bars:5,op:'>',threshold:.01},{metric:'smaGap',bars:12,op:'>',threshold:0}]};
+const strategies=[...presets,alchemist]; const names=['Portail','Péages','Faille','Miroir'];
+const formulaHint='(return(5) - smaGap(12)) * 2 > 0.01';
+const lessons={
+ gate:{name:'La Boussole du veilleur',tip:'Une hausse sur une seule série peut suffire à gagner ici. Avant d’ajouter un filtre, garde ta formule fixe et essaie une autre période que celle qui t’a donné l’idée.'},
+ toll:{name:'La Balance du percepteur',tip:'Une bonne idée brute peut perdre après frais. Essaie une fenêtre plus longue ou un seuil de déclenchement plus exigeant, puis compare le nombre d’ajustements et le net.'},
+ rift:{name:'Le Bouclier de la Faille',tip:'Un portefeuille peut finir en hausse après avoir subi une forte chute. Réduis une exposition ou combine des profils, puis vérifie la perte depuis le pic sur le capital total.'},
+ lab:{name:'Le Miroir de l’oisif',tip:'Gagner de l’argent ne veut pas dire apporter quelque chose. Compare ta stratégie à l’achat-conservation sur les mêmes actifs, avec les mêmes poids de départ et les mêmes frais.'}
+};
+let uid=0,idx=0,busy=false,scored=[],duel=null,saved=null,work=null,lastForgeButton='goSquad',bookBackTo='roster',bookSection='indicators',bookLimit=24,cardIndex=0,cardUrl=null,cardFile=null;
+function newKnight(p=0,a='original',w=100){return {id:++uid,p,a,w,formula:formulaHint,bot:'',json:'',exposure:.75,builder:null};}
+let squad=[newKnight()];
+let personalBest=null;
+try{const best=localStorage.getItem('alphaDungeon.ad1.best');if(best!==null&&Number.isInteger(Number(best)))personalBest=Number(best);}catch{}
+const command=$('commandInput'),lang=()=>ArcadeLang.get(),locale=(fr,en)=>lang()==='fr'?fr:en;
+const isDaily=()=>duel?.kind==='daily';
+const canonical='https://eclin-hub.github.io/alpha-dungeon-play/';
+const stageNames={gate:['Le Portail','The Gate','Le Gardien','The Warden','Tendance · bruit de fond','Trend · background noise'],toll:['La Salle des Péages','The Tollhouse','Le Percepteur','The Collector','Marché haché · frais élevés','Choppy tape · high fees'],rift:['La Faille','The Rift','Le Titan','The Titan','Décrochage · risque de chute','Market break · drawdown risk'],lab:['Le Miroir','The Mirror','Le Mimétique','The Mimic','Tendance par vagues · référence passive','Shifting waves · passive benchmark']};
+const revealNotes={gate:['Tendance sous le bruit : la direction finit par dominer.','Noisy trend: direction eventually overwhelms the chop.'],toll:['Marché haché : les demi-tours répétés font payer des frais.','Choppy tape: repeated reversals make turnover expensive.'],rift:['Décrochage : un choc coupe le marché en deux.','Sharp break: a shock cuts across the previous market.'],lab:['Changement de régime : le prix évolue par vagues.','Regime shift: the tape alternates between waves.']};
+const nicknames={fees:'Fee Donor',cash:'Cash Is a Position',benchmark_win:'Benchmark Breaker',benchmark_loss:'Buy & Hold Wins'};
+function playerBadge(x){const b=Daily.badge(x);return b.code==='drawdown'?(x.result.net>0?'Drawdown Survivor':'Drawdown Casualty'):(nicknames[b.code]||b.title);}
+
+const readyExample='close > sma(20)';
+const climates={
+ gate:{tag:'Tendance · bruit de fond',tip:'Une tendance se dessine, avec des à-coups.',cue:'FRANCHISSEMENT'},
+ toll:{tag:'Marché haché · frais élevés',tip:'Ça monte puis ça redescend. Multiplier les allers-retours coûte cher.',cue:'FROTTEMENTS'},
+ rift:{tag:'Décrochage · risque de chute',tip:'Un choc interrompt le marché. Surveille ce que tu risques de rendre depuis ton pic.',cue:'DRAWDOWN'},
+ lab:{tag:'Tendance par vagues · référence passive',tip:'Le marché change de rythme. Il faut battre l’achat-conservation, frais compris.',cue:'RÉFÉRENCE'}
+};
+for(const id of ['sprite2','sprite3']){
+ const hero=document.querySelector('.party svg').cloneNode(true);hero.id=id;hero.setAttribute('hidden','');$(id).replaceWith(hero);
+}
+function nextClimate(){const room=rooms[idx+1];return room?'À venir · '+room.name+' : '+climates[room.id].tip:'';}
+function showCue(cue){
+ $('stage').dataset.cue=cue?.kind||'';
+ $('cueLabel').textContent=cue?.label||'';
+ $('cueTag').textContent=cue?.final?locale('BILAN','RESULT'):isDaily()?locale('SIGNAL','SIGNAL'):climates[rooms[idx].id].cue;
+ if(window.ArcadeLang)ArcadeLang.apply($('cueLabel'));
+}
+function prepareStage(room,selected){
+ const stage=$('stage'),unknown=isDaily()&&(busy||!selected),display=unknown?'daily':room.id,different=stage.dataset.room!==display;
+ stage.dataset.room=display;document.querySelector('main').dataset.room=display;
+ const words=stageNames[room.id];
+ $('roomWeather').textContent=unknown?locale('Régime révélé après le duel','Regime revealed after the run'):locale(words[4],words[5]);
+ $('bossName').textContent=unknown?locale('Marché anonyme','Anonymous market'):'Boss · '+locale(words[2],words[3]);
+ $('roomTitle').textContent=unknown?'Daily Dungeon':locale(words[0],words[1]);
+ if(different){
+  const gate=display==='gate'||display==='daily';$('gateBoss').toggleAttribute('hidden',!gate);const boss=$('roomBoss');boss.hidden=gate;
+  if(!gate)boss.src='boss-'+room.id+'.svg';
+  if(!matchMedia('(prefers-reduced-motion: reduce)').matches&&stage.animate){
+   stage.querySelector('.sceneTitle').animate([{opacity:0,transform:'translateX(-11px)'},{opacity:1,transform:'translateX(0)'}],{duration:380,easing:'ease-out'});
+   (gate?$('gateBoss'):boss).animate([{opacity:0,translate:'12px 0'},{opacity:1,translate:'0px 0'}],{duration:430,easing:'ease-out'});
+  }
+ }
+ if(!busy)showCue(selected?.lastCue||null);
+}
+
+let loot=new Set();
+try{let v=JSON.parse(localStorage.getItem('alphaDungeon.v02.relics')||'[]');if(Array.isArray(v))loot=new Set(v.filter(x=>Object.hasOwn(lessons,x)));}catch{}
+const pct=(v,sign=true)=>(v>1e-10&&sign?'+':'')+(Math.abs(v)<1e-10?0:v*100).toLocaleString(locale('fr-FR','en-US'),{minimumFractionDigits:2,maximumFractionDigits:2})+locale(' %','%');
+const points=(a,b)=>pct(a-b).replace(/\s*%$/,' pts');
+const node=(tag,id,value)=>{const e=mk(tag,value);if(id)e.id=id;return e;};
+function field(label,control,cls){const wrap=mk('div');if(cls)wrap.className=cls;const l=mk('label',label);l.htmlFor=control.id;wrap.append(l,control);return wrap;}
+function select(id,options,current){
+ const s=node('select',id);options.forEach(([value,label])=>{const o=mk('option',label);o.value=value;s.add(o);});s.value=current;return s;
+}
+function makeInput(id,value,attrs){const a=node('input',id);Object.entries(attrs).forEach(([k,v])=>a.setAttribute(k,v));a.value=value;return a;}
+const challengeHash=()=>{try{return decodeURIComponent(location.hash.slice(1));}catch{return '';}}; 
+function enterDuel(v){
+ if(busy)return false;
+ const mode=Duel.parse(v);if(!mode)return false;
+ if($('shareDialog').open)$('shareDialog').close();
+ if($('forge').open)$('forge').close();
+ if(!duel)saved={idx,squad,scored};
+ duel={...mode,kind:'classic'};idx=1;squad=[newKnight()];scored=[];
+ $('fightError').textContent='';history.replaceState(null,'','#'+v);renderCards();render();
+ return true;
+}
+function enterDaily(model=Daily.today(),pin=false){
+ if(!model||busy)return false;
+ if($('shareDialog').open)$('shareDialog').close();
+ if($('forge').open)$('forge').close();
+ if(!duel)saved={idx,squad,scored};
+ if(!isDaily()||duel.model.date!==model.date||duel.model.target!==model.target){
+  squad=[newKnight()];scored=[];
+ }
+ duel={kind:'daily',model,target:model.target};idx=rooms.findIndex(r=>r.id===model.room);
+ if(pin||location.hash)history.replaceState(null,'',location.href.split('#')[0]+(pin?'#'+(model.target===null?model.id:model.id+':'+model.target):''));
+ $('fightError').textContent='';renderCards();render();
+ return true;
+}
+function leaveDuel(focus=true){
+ if(!duel||busy)return;
+ ({idx,squad,scored}=saved);duel=null;saved=null;
+ history.replaceState(null,'',location.href.split('#')[0]);
+ $('fightError').textContent='';renderCards();render();if(focus)$('dailyHome').focus();
+}
+function paintDailyUi(){
+ const today=Daily.today(),model=isDaily()?duel.model:today;
+ $('langEn').setAttribute('aria-pressed',String(lang()==='en'));$('langFr').setAttribute('aria-pressed',String(lang()==='fr'));
+ $('dailyHome').textContent='Daily Dungeon';
+ $('dailyDay').textContent=model.date;$('dailyCost').textContent=locale('30 PB · UTC','30 BPS · UTC');
+ $('quickTrend').textContent=locale('Suivre la tendance','Ride the trend');
+ $('quickRevert').textContent=locale('Jouer le retour','Fade the move');
+ $('quickBreak').textContent=locale('Jouer la cassure','Trade the break');
+ document.querySelectorAll('[data-preset]').forEach((btn,i)=>{
+  btn.disabled=busy;
+  btn.setAttribute('aria-label',btn.querySelector('b').textContent+locale(' : jouer en un tap',': play in one tap'));
+ });
+}
+function scoreLabel(bps){return pct(bps/10000);}
+function showShare(){
+ const x=scored[idx];if(!x||!duel)return;
+ const daily=isDaily(),code=daily?Daily.token(duel.model,x.result):Duel.token(x.result),link=(daily?canonical:location.href.split('#')[0])+'#'+code;
+ $('shareCode').value=code;$('shareLink').value=link;
+ $('shareLinkRow').hidden=!/^https?:$/.test(location.protocol);
+ $('shareMode').textContent=daily?'Daily Dungeon · '+duel.model.date:'Classic AD1';
+ $('shareText').textContent=locale('Mon rendement net simulé : ','My simulated net return: ')+scoreLabel(Duel.score(x.result))+locale('. Même marché, mêmes frais.','. Same market. Same fees.');
+ $('copyStatus').textContent='';$('shareDialog').showModal();ArcadeLang.apply($('shareDialog'));renderScoreImage(x,code);
+}
+function clearImage(){
+ cardIndex++;
+ if(cardUrl)URL.revokeObjectURL(cardUrl);
+ cardUrl=null;cardFile=null;$('scoreImage').removeAttribute('src');$('scoreImage').hidden=true;$('downloadScore').hidden=true;$('shareImage').hidden=true;
+}
+async function renderScoreImage(x,code){
+ clearImage();const index=cardIndex;$('cardStatus').textContent=locale('Préparation de ta carte…','Rendering your scorecard…');
+ try{
+  const blob=isDaily()?await DailyCard.png({lang:lang(),day:x.model.date,netBps:Daily.score(x.result),benchmarkBps:Daily.score(x.baseline),drawdownBps:Math.round(x.result.maxDD*10000),feeBps:Math.round(x.result.costs*10000),badge:playerBadge(x),url:canonical+'#'+x.model.id}):await Scorecard.png({netBps:Duel.score(x.result),grossBps:Math.round(x.result.grossReturn*10000),code});
+  if(index!==cardIndex||!$('shareDialog').open)return;
+  cardUrl=URL.createObjectURL(blob);
+  const filename='alpha-dungeon-'+code.replaceAll(':','-')+'.png';
+  $('scoreImage').src=cardUrl;$('scoreImage').alt='Alpha Dungeon: '+scoreLabel(Duel.score(x.result))+locale(' net, code de revanche ',' net, rematch code ')+code;
+  $('scoreImage').hidden=false;$('downloadScore').href=cardUrl;$('downloadScore').download=filename;$('downloadScore').hidden=false;
+  try{cardFile=new File([blob],filename,{type:'image/png'});$('shareImage').hidden=!navigator.canShare?.({files:[cardFile]});}catch{}
+  $('cardStatus').textContent=locale('PNG 1200 × 675 prêt.','PNG 1200 × 675 ready.');
+ }catch{$('cardStatus').textContent=locale('PNG indisponible ici. Le code de revanche fonctionne.','PNG unavailable here. The rematch code still works.');}
+}
+$('shareDialog').addEventListener('close',clearImage);
+$('shareImage').onclick=async()=>{
+ if(!cardFile||!navigator.share)return;
+ try{await navigator.share({files:[cardFile],title:'Alpha Dungeon · Défi des frais'});}
+ catch(e){if(e.name!=='AbortError')$('cardStatus').textContent=locale('Le partage direct a échoué. Télécharge le PNG.','Direct sharing failed. Download the PNG instead.');}
+};
+async function copyField(id){
+ const box=$(id);try{await navigator.clipboard.writeText(box.value);$('copyStatus').textContent='Copié.';ArcadeLang.apply($('copyStatus'));}
+ catch{box.focus();box.select();$('copyStatus').textContent='Texte sélectionné. Copie-le depuis ton clavier.';ArcadeLang.apply($('copyStatus'));}
+}
+function balanced(){
+ const weights=squad.length===3?[34,33,33]:squad.length===2?[50,50]:[100];
+ squad.forEach((s,i)=>s.w=weights[i]);changed();renderCards();
+}
+function changed(){scored=[];$('fightError').textContent='';render();}
+function showRoster(){
+ work=null;$('forge').setAttribute('aria-labelledby','forgeTitle');$('roster').hidden=false;$('workshop').hidden=true;$('book').hidden=true;
+}
+function showBuilder(s,entry){
+ if(busy)return;
+ if(entry)lastForgeButton=entry;
+ work={s,draft:s.builder?JSON.parse(JSON.stringify(s.builder)):Forge.start()};
+ revealWorkshop();
+}
+function revealWorkshop(){
+ const {s}=work;
+ $('forge').setAttribute('aria-labelledby','builderTitle');$('workshop').hidden=false;$('roster').hidden=true;$('book').hidden=true;
+ $('builderWho').textContent='Forge sans code · Chevalier '+(squad.indexOf(s)+1);
+ $('builderError').textContent='';drawBuilder();
+ if(!$('forge').open)$('forge').showModal();
+ $('ruleMetric0').focus();
+}
+function updatePreview(){
+ if(!work)return;
+ try{const s=Forge.build(work.draft);$('builtPreview').textContent=Forge.explain(s);$('equipRule').disabled=false;$('builderError').textContent='';}
+ catch(e){$('builtPreview').textContent=e.message;$('equipRule').disabled=true;}
+}
+function drawBuilder(){
+ if(!work)return;
+ const draft=work.draft,root=$('builderRules');root.replaceChildren();
+ $('investPart').value=draft.exposure;$('ruleCombine').value=draft.combine;
+ $('combineBox').hidden=draft.rules.length<2;$('ruleAdd').disabled=draft.rules.length>=4;
+ draft.rules.forEach((r,i)=>{
+  const card=mk('fieldset'), grid=mk('div');grid.className='builder-fields';card.append(mk('legend','Condition '+(i+1)),grid);
+  const metric=select('ruleMetric'+i,Dungeon.indicators.map(m=>[m.id,m.id==='return'?'Variation du prix':m.id==='smaGap'?'Écart à son prix moyen':m.name]),r.metric);
+  const time=makeInput('ruleBars'+i,r.bars,{type:'number',inputmode:'numeric',min:2,max:20,step:1});
+  const direction=select('ruleSign'+i,[['>','Dépasse'],['<','Est inférieur à']],r.op);
+  const threshold=makeInput('ruleThreshold'+i,r.threshold,{type:'text',inputmode:'decimal',maxlength:12,autocomplete:'off'});
+  const m=Forge.meta(r.metric);
+  grid.append(field('Signal',metric),field('Périodes (2 à 20)',time),field('Sens',direction),field(m.unit==='percent'?'Seuil (%)':'Seuil (valeur)',threshold));
+  const help=mk('p',m.description);help.className='hint indicator-help';card.append(help);
+  metric.onchange=()=>{Object.assign(r,Forge.condition(metric.value));drawBuilder();$('ruleMetric'+i).focus();};
+  for(const [prop,ctrl,event] of [['bars',time,'input'],['op',direction,'change'],['threshold',threshold,'input']]){
+   ctrl.addEventListener(event,()=>{r[prop]=ctrl.value;updatePreview();});
+  }
+  if(draft.rules.length>1){
+   const remove=mk('button','Retirer');remove.className='remove';remove.setAttribute('aria-label','Retirer la condition '+(i+1));
+   remove.onclick=()=>{draft.rules.splice(i,1);drawBuilder();$('ruleMetric'+Math.min(i,draft.rules.length-1)).focus();};card.append(remove);
+  }
+  root.append(card);
+ });
+ updatePreview();
+}
+$('investPart').oninput=()=>{if(work){work.draft.exposure=$('investPart').value;updatePreview();}};
+$('ruleCombine').onchange=()=>{if(work){work.draft.combine=$('ruleCombine').value;updatePreview();}};
+$('ruleAdd').onclick=()=>{if(work&&work.draft.rules.length<4){work.draft.rules.push({...Forge.start().rules[0],metric:'smaGap'});drawBuilder();$('ruleMetric'+(work.draft.rules.length-1)).focus();}};
+$('equipRule').onclick=()=>{
+ if(!work)return;
+ try{validate(Forge.build(work.draft));work.s.builder=work.draft;work.s.p='builder';changed();renderCards();$('forge').close();}
+ catch(e){$('builderError').textContent=e.message;}
+};
+$('builderBack').onclick=()=>{showRoster();$('closeForge').focus();};
+const bookData=typeof Grimoire!=="undefined"&&typeof Atlas!=="undefined"&&typeof Harpoon!=="undefined"?{
+ indicators:Dungeon.indicators.map(m=>({...m,group:Grimoire.categories[m.id]})),
+ formulas:[...Grimoire.formulas,...Atlas.formulas],recipes:[...Grimoire.recipes,...Atlas.recipes],harpoon:Harpoon.imports
+}:null;
+function openBook(from){
+ if(busy||!bookData)return;bookBackTo=from||'roster';
+ if(bookBackTo==='main')lastForgeButton='openBook';
+ $('roster').hidden=true;$('workshop').hidden=true;$('book').hidden=false;
+ $('forge').setAttribute('aria-labelledby','bookTitle');
+ $('bookCounts').textContent=bookData.indicators.length+' indicateurs · '+bookData.formulas.length+' formules · '+bookData.recipes.length+' recettes du jeu · '+bookData.harpoon.length+' adaptations de 0xHarpoon.';
+ setSection('indicators',true);
+ if(!$('forge').open)$('forge').showModal();$('bookSearch').focus();
+}
+function setSection(section,reset=false){
+ bookSection=section;bookLimit=24;
+ $('book').querySelectorAll('[data-book]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.book===section)));
+ if(reset)$('bookSearch').value='';
+ const group=$('bookGroup'),previous=group.value;
+ const values=[...new Set(bookData[section].map(e=>e.group))].sort((a,b)=>a.localeCompare(b,'fr'));
+ group.replaceChildren();
+ for(const v of ['',...values]){const o=mk('option',v||'Toutes');o.value=v;group.append(o);}
+ if(!reset&&values.includes(previous))group.value=previous;
+ renderBook();
+}
+function chosenKnight(){return work?.s||squad[0];}
+function pickIndicator(m){
+ if(!work){work={s:chosenKnight(),draft:Forge.start()};work.draft.rules=[Forge.condition(m.id)];}
+ else if(work.draft.rules.length<4)work.draft.rules.push(Forge.condition(m.id));
+ else {$('bookStatus').textContent='Quatre conditions déjà présentes. Retire-en une pour en ajouter une autre.';return;}
+ revealWorkshop();
+}
+function pickRecipe(item){
+ const target=chosenKnight();work={s:target,draft:JSON.parse(JSON.stringify(item.draft))};revealWorkshop();
+}
+function pickFormula(item){
+ const s=chosenKnight();s.formula=item.expression;s.p='formula';changed();showRoster();renderCards();
+ const field=$('f'+s.id);if(field)field.focus();
+}
+async function copyFormula(expression,field){
+ try{await navigator.clipboard.writeText(expression);$('bookStatus').textContent='Formule copiée.';}
+ catch{field.hidden=false;field.focus();field.select();$('bookStatus').textContent='Formule sélectionnée. Copie-la depuis ton clavier.';}
+}
+function renderBook(){
+ const list=$('bookEntries'),found=Grimoire.filter(bookData[bookSection],$('bookSearch').value,$('bookGroup').value);
+ list.replaceChildren();$('bookMore').hidden=found.length<=bookLimit;$('bookStatus').textContent=found.length+' résultat'+(found.length===1?'':'s')+(found.length>bookLimit?' · '+bookLimit+' affichés':'');
+ if(!found.length){list.append(mk('p','Aucun résultat. Essaie un terme plus court ou enlève le filtre.'));return;}
+ for(const item of found.slice(0,bookLimit)){
+  const row=mk('article'),title=mk('h3',item.name),group=mk('p',item.group),p=mk('p',item.description),actions=mk('div');
+  row.className='book-card';group.className='kicker';actions.className='tools';
+  row.append(group,title,p);
+  if(bookSection==='harpoon'){
+    const origin=mk('p','Blueprint : '+item.sourceName+' · '+item.sourceId);origin.className='hint';row.append(origin);
+    const link=mk('a','Relevé public des Ligues, 15 déc.');link.href=item.sourceUrl;link.target='_blank';link.rel='noopener noreferrer';row.append(link);
+    const limitation=mk('p','Adaptation en jeu : '+item.limitation);limitation.className='hint';row.append(limitation);
+  } else if(item.family){
+    const variant=mk('p','Variante de jeu · '+item.family);variant.className='hint';row.append(variant);
+  }
+  if(bookSection==='indicators'){
+   const details=mk('code',item.id+'('+item.defaultBars+') · '+(item.unit==='percent'?'seuil en % dans la forge':'seuil numérique dans la forge'));row.append(details);
+   const add=mk('button',work?'Ajouter comme condition':'Utiliser comme condition');add.onclick=()=>pickIndicator(item);actions.append(add);
+  }else if(bookSection==='formulas'){
+   row.append(mk('code',item.expression));const copy=mk('button','Copier la formule'), use=mk('button','Ouvrir en formule');
+   const field=mk('input');field.setAttribute('aria-label','Formule '+item.name);field.readOnly=true;field.hidden=true;field.value=item.expression;
+   copy.onclick=()=>copyFormula(item.expression,field);use.onclick=()=>pickFormula(item);actions.append(copy,use);row.append(field);
+  }else{
+   const detail=mk('p',item.draft.rules.length+' conditions · '+item.draft.exposure+' % de capital si le signal est vrai.');detail.className='hint';row.append(detail);
+   const use=mk('button','Charger dans la forge');use.onclick=()=>pickRecipe(item);actions.append(use);
+  }
+  row.append(actions);list.append(row);
+ }
+}
+$('openBook').onclick=()=>openBook('main');$('bookFromBuilder').onclick=()=>openBook('builder');
+$('bookBack').onclick=()=>{
+ if(bookBackTo==='builder'&&work){revealWorkshop();$('bookFromBuilder').focus();}
+ else if(bookBackTo==='main')$('forge').close();
+ else {showRoster();$('closeForge').focus();}
+};
+$('book').querySelectorAll('[data-book]').forEach(b=>b.onclick=()=>setSection(b.dataset.book));
+$('bookSearch').oninput=$('bookGroup').onchange=()=>{bookLimit=24;renderBook();};
+$('bookMore').onclick=()=>{const n=$('bookEntries').children.length;bookLimit+=24;renderBook();$('bookEntries').children[n]?.querySelector('button')?.focus();};
+function renderCards(){
+ const cards=$('cards');cards.replaceChildren();
+ squad.forEach((s,i)=>{
+  const panel=mk('fieldset'), grid=mk('div');grid.className='fields';
+  panel.append(mk('legend','Chevalier '+(i+1)),grid);
+  const strategy=select('s'+s.id,[...strategies.map((x,j)=>[j,x.name]),['formula','Ma formule'],...(s.builder?[['builder','Ma stratégie sans code']]:[])],s.p);
+  const asset=select('a'+s.id,assets.map(x=>[x.id,x.name]),s.a);
+  const w=makeInput('w'+s.id,s.w,{type:'number',inputmode:'numeric',min:1,max:100,step:1});
+  grid.append(field('Stratégie',strategy,'strat'),field('Actif fictif',asset),field('Part %',w));
+  strategy.onchange=()=>{s.p=/^[0-9]+$/.test(strategy.value)?Number(strategy.value):strategy.value;changed();renderCards();$('s'+s.id).focus();};
+  asset.onchange=()=>{s.a=asset.value;const d=panel.querySelector('.download');if(d)d.dataset.asset=s.a;changed();};w.oninput=()=>{s.w=w.value;changed();};
+  if(s.p==='formula'){
+   const f=makeInput('f'+s.id,s.formula,{type:'text',maxlength:240,spellcheck:'false',autocomplete:'off'});
+   const info=mk('p','Une ligne, par exemple close > sma(20). Fenêtres de 2 à 20 ; le prix est la dernière clôture connue.');info.className='hint';
+   const ex=makeInput('e'+s.id,Math.round(s.exposure*100),{type:'number',min:1,max:100,step:1,inputmode:'numeric'});
+   f.oninput=()=>{s.formula=f.value;changed();};ex.oninput=()=>{s.exposure=Number(ex.value)/100;changed();};
+   panel.append(field('Formule d’entrée',f),info,field('Exposition si vraie (%)',ex));
+  }else if(s.p==='bot'||s.p==='json'){
+   const box=node('textarea','j'+s.id);box.spellcheck=false;box.maxLength=24000;box.value=s.p==='bot'?s.bot:s.json;
+   box.placeholder=s.p==='bot'?'[0, 0.5, 1, …]':'{"name":"Mon test","type":"momentum","lookback":8,"exposure":0.5}';
+   box.oninput=()=>{if(s.p==='bot')s.bot=box.value;else s.json=box.value;changed();};
+   panel.append(field(s.p==='bot'?'66 positions cibles entre 0 et 1 (JSON)':'Configuration JSON, pas de code',box));
+   if(s.p==='bot'){
+    const p=mk('p','Positions préparées par ton bot pour le scénario choisi, à partir de la barre d’exécution 22. Aucun bot connecté, et le jeu ne vérifie pas ce que ton bot savait.');p.className='hint';
+    const sample=mk('button','Charger un exemple');sample.type='button';
+    sample.onclick=()=>{s.bot=JSON.stringify(Array.from({length:66},(_,j)=>j%8<4?.55:0));box.value=s.bot;changed();};
+    const file=makeInput('b'+s.id,'',{type:'file',accept:'.json,application/json'});
+    file.onchange=async()=>{const f=file.files[0];if(!f)return;
+      if(f.size>24000){$('fightError').textContent='Le fichier JSON dépasse 24 Ko.';return;}
+      try{s.bot=await f.text();if(s.p==='bot'&&squad.includes(s)){box.value=s.bot;changed();}}
+      catch{$('fightError').textContent='Impossible de lire ce fichier JSON.';}
+    };
+    const download=mk('a','Exporter le scénario fictif');
+    download.className='download';download.dataset.asset=s.a;
+    download.download='';
+    const exportHint=mk('p','Calcule tes positions hors du jeu : la position à la barre t ne doit utiliser que les prix jusqu’à t−1. Réimporte ensuite les 66 poids dans leur ordre d’exécution.');exportHint.className='hint';
+    const botTools=mk('div');botTools.className='tools';botTools.append(sample,download);
+    panel.append(p,botTools,exportHint,field('Ou ouvrir un fichier JSON',file));
+   }else{
+    const sample=mk('button','Charger un exemple');sample.type='button';
+    sample.onclick=()=>{s.json=JSON.stringify(alchemist,null,2);box.value=s.json;changed();};panel.append(sample);
+   }
+  }
+  if(squad.length>1){const b=mk('button','Retirer');b.type='button';b.className='remove';b.setAttribute('aria-label','Retirer le chevalier '+(i+1));b.onclick=()=>{squad=squad.filter(v=>v!==s);balanced();$('add').focus();};panel.append(b);}
+  cards.append(panel);
+ });
+ $('add').disabled=squad.length===3||busy;$('add').hidden=!!duel;$('equal').hidden=squad.length<2;
+ cards.querySelectorAll('a.download').forEach(a=>a.href='scenarios/'+rooms[idx].id+'-'+a.dataset.asset+'.json');
+}
+function dataset(){
+ return squad.map((s,i)=>{
+  try{
+   const w=Number(s.w);if(!Number.isInteger(w)||w<=0||w>100)throw Error('part entière de 1 à 100 %.');let strategy;
+   const line=i===0?command.value.trim():'';
+   if(line)strategy=OneLine.strategy(line,{exposure:1});
+   else if(s.p==='formula')strategy=OneLine.strategy(s.formula,{name:'Formule du chevalier '+(i+1),exposure:s.exposure});
+   else if(s.p==='bot'){
+    let input;try{input=JSON.parse(s.bot);}catch{throw Error('positions du bot : JSON illisible.');}
+    strategy={name:'Bot du chevalier '+(i+1),type:'bot',exposure:1,lookback:5,targets:Array.isArray(input)?input:input?.targets};
+   }else if(s.p==='json'){try{strategy=JSON.parse(s.json);}catch{throw Error('configuration JSON illisible.');}}
+   else if(s.p==='builder')strategy=Forge.build(s.builder);
+   else strategy=strategies[s.p];
+   return {strategy:validate(strategy),asset:s.a,weight:w/100};
+  }catch(e){throw Error('Chevalier '+(i+1)+' : '+e.message);}
+ });
+}
+function renderLoot(){
+ $('relicCount').textContent=loot.size+'/4';$('relicList').replaceChildren();
+ for(const room of rooms)if(loot.has(room.id)){$('relicList').append(mk('span',lessons[room.id].name));}
+}
+function plot(a,b){
+ const svg=$('chart');svg.replaceChildren();
+ const min=Math.min(...a,...b)-.004,max=Math.max(...a,...b)+.004,y=x=>90-80*(x-min)/(max-min);
+ const line=(t,attrs)=>{const n=document.createElementNS(svg.namespaceURI,t);Object.entries(attrs).forEach(([k,v])=>n.setAttribute(k,v));svg.append(n);};
+ line('line',{x1:6,x2:444,y1:y(1),y2:y(1),stroke:'#716272'});
+ [b,a].forEach((series,j)=>line('polyline',{points:series.map((v,i)=>[6+i*438/(series.length-1),y(v)].join(',')).join(' '),fill:'none',stroke:j?'#98e6cb':'#d7b4e8','stroke-width':j?2.8:1.55,'stroke-dasharray':j?'0':'4 4'}));
+}
+function render(){
+ const room=rooms[idx],x=scored[idx],daily=isDaily(),attempts=scored.filter(Boolean).length,wins=scored.filter(v=>v?.pass).length;
+ paintDailyUi();
+ $('duelStrip').hidden=!duel||daily&&duel.target===null;$('startDuel').disabled=busy||duel?.kind==='classic';$('leaveDuel').disabled=busy;
+ $('duelTitle').textContent=daily?'D1 · '+duel.model.date:'Classic AD1';
+ if(duel)$('duelTarget').textContent=duel.target===null?(personalBest===null?locale('Peux-tu battre le boss des frais ?','Can you beat the fee boss?'):locale('Ton record : ','Your best: ')+scoreLabel(personalBest)+' net'):locale('Score à battre : ','Score to beat: ')+scoreLabel(duel.target)+' net';
+ $('duelShare').hidden=!duel||!x||busy;
+ $('duelVerdict').hidden=!duel;
+ if(duel&&x&&!busy){
+   const points=Duel.score(x.result);
+   $('duelVerdict').textContent=(daily?playerBadge(x)+' · ':'')+(x.record?locale('Nouveau record.','New personal best.'):duel.target===null?locale('Ton score : ','Your score: ')+scoreLabel(points)+' net.':points>duel.target?locale('Score battu.','You beat the target.'):points===duel.target?locale('Égalité.','Tied.'):locale('Le score à battre tient toujours.','The target still stands.'));
+ }
+ document.documentElement.style.setProperty('--boss',room.color);
+ document.querySelectorAll('a.download').forEach(a=>a.href='scenarios/'+room.id+'-'+a.dataset.asset+'.json');
+ $('floor').textContent=daily?'D1 / '+duel.model.date:locale('Salle 0','Room 0')+(idx+1)+' / 04';$('battleState').textContent=busy?'Combat en cours':x?(x.pass?'Victoire':'Défaite'):'PRÊT AU DUEL';
+ if(!busy)drawLive(x?.result.equity||null,1,room.id==='lab'||daily?x?.baseline.equity:null);
+ prepareStage(room,x);$('stage').className='stage'+(busy?' running':x?(x.pass?' won':' lost'):'');
+ $('sprite2').toggleAttribute('hidden',squad.length<2);$('sprite3').toggleAttribute('hidden',squad.length<3);
+ $('desc').textContent=room.desc;
+ $('progress').textContent=wins+' victoire'+(wins>1?'s':'')+' · '+attempts+'/4 tentées';
+ $('pretest').textContent=daily?locale('Objectif : battre l’achat-conservation après frais.','Goal: beat buy & hold after fees.'):locale('Objectif : ','Goal: ')+ArcadeLang.text(room.rule)+'.';
+ $('dailyReveal').hidden=!x||!daily||busy;
+ if(daily&&x)$('dailyReveal').textContent=locale('Régime révélé (simulation) : ','Revealed regime (simulation): ')+locale(...revealNotes[room.id]);
+ $('buildFirst').disabled=busy;$('goSquad').disabled=busy;$('goSquad').hidden=false;$('goSquad').textContent=squad.length===1?'Escouade':'Escouade · '+squad.length;$('openBook').disabled=busy;
+ $('squadWeather').textContent=climates[room.id].tip;$('nextWeather').textContent=duel?'':nextClimate();
+ command.disabled=busy;$('useExample').disabled=busy;
+ $('fight').disabled=busy;$('fight').textContent=busy?'Duel en cours':x?'Rejouer':'Lancer le duel';$('next').hidden=!!duel||busy||!x||idx===rooms.length-1;
+ $('add').disabled=busy||squad.length>=3;$('equal').disabled=busy;
+ Array.from($('cards').children).forEach(c=>{c.disabled=busy;if(duel)c.querySelectorAll('select[id^=a],input[id^=w]').forEach(e=>e.disabled=true);});
+ const total=squad.reduce((n,s)=>n+Number(s.w),0);$('allocation').textContent='Capital : '+total+' %';$('allocation').className=total===100?'hint':'error';
+ const map=$('map');map.replaceChildren();
+ rooms.forEach((r,i)=>{
+  const b=mk('button'),m=mk('span',r.mark),n=mk('span',names[i]),s=mk('small',scored[i]?(scored[i].pass?'✓':'×'):'0'+(i+1));
+  m.className='mark';m.ariaHidden='true';n.className='name';s.className=scored[i]?(scored[i].pass?'ok':'ko'):'';
+  b.type='button';b.disabled=busy;b.append(m,n,s);b.setAttribute('aria-label',r.name+(scored[i]?(scored[i].pass?', test passé':', test échoué'):''));
+  if(i===idx&&!daily)b.setAttribute('aria-current','step');
+  b.onclick=()=>{if(duel)leaveDuel(false);idx=i;$('fightError').textContent='';render();$('map').children[i].focus({preventScroll:true});};map.append(b);
+ });
+ $('results').hidden=!x||busy;$('report').hidden=!x||busy;$('relic').hidden=!x||busy;
+ if(x&&!busy){
+  const r=x.result,b=x.baseline,l=lessons[room.id];
+  $('verdict').textContent=x.pass?'Boss vaincu':'Le boss résiste';$('verdict').className=x.pass?'ok':'ko';
+  $('reason').textContent=daily?'Écart avec la référence au même coût : '+points(r.net,b.net)+'.':room.id==='rift'?'Perte maximale depuis le pic : '+pct(r.maxDD,false)+'. Limite : 12 %.':
+   room.id==='lab'?'Écart avec la référence au même coût : '+points(r.net,b.net)+'.':
+   r.grossReturn>1e-10&&r.net< -1e-10?'Les frais font basculer le verdict : '+pct(r.grossReturn)+' brut, '+pct(r.net)+' net.':'Résultat après frais : '+pct(r.net)+'.';
+  for(const [k,v] of [['net',r.net],['gross',r.grossReturn],['dd',r.maxDD],['bench',b.net]])$(k).textContent=pct(v,k!=='dd');
+  $('receipt').textContent=r.trades+' ajustements simulés · '+x.cost+' pb par ajustement du montant échangé, sortie comprise.';
+  $('members').replaceChildren(...x.members.map((m,i)=>mk('li','Chevalier '+(i+1)+' · '+assets.find(a=>a.id===m.asset).name+' · '+Math.round(m.weight*100)+' % du capital initial · '+pct(m.result.net)+' net pour ce chevalier')));
+  const risks=SquadRisk.analyze(x.members);
+  $('memberDetails').hidden=x.members.length<2;
+  $('squadRisk').replaceChildren(...risks.map(pair=>{
+   const corr=pair.correlation===null?'corrélation non calculable (série plate ou données manquantes)':'corrélation '+pair.correlation.toLocaleString('fr-FR',{minimumFractionDigits:2,maximumFractionDigits:2,signDisplay:'exceptZero'})+' ('+pair.n+' barres)';
+   const overlap=pair.overlap===null?'':' · ensemble exposés '+pct(pair.overlap,false)+' du temps simulé';
+   const row=mk('p','Chevaliers '+(pair.a+1)+' et '+(pair.b+1)+' : '+corr+overlap+'.');row.className='risk-row';return row;
+  }));
+  if(risks.length)$('squadRisk').append(mk('p','Corrélation des rendements nets par barre, sur ce seul scénario. Un résultat proche de zéro ne garantit pas la diversification.'));
+  plot(r.equity,b.equity);
+  $('relic').className=x.pass?'relic win':'relic';
+  $('reward').textContent=x.pass?(x.fresh?'Relique débloquée':'Relique obtenue'):'Indice pour ta revanche';
+  $('relicName').textContent=x.pass?l.name:'La leçon du boss';
+  $('relicText').textContent=l.tip;$('compare').hidden=daily||room.id!=='toll';
+  $('compareText').textContent=x.compare||'';$('compareText').hidden=!x.compare;
+ }
+ renderLoot();ArcadeLang.apply();
+}
+function drawLive(series,fraction=1,reference=null){
+ const net=$('livePnl'),tick=$('liveTick'),line=$('liveTrace'),ref=$('liveBenchmark'),bar=$('battleFill');
+ ref.setAttribute('d','');ref.toggleAttribute('hidden',!reference);
+ if(!series){net.textContent='—';tick.textContent='';line.setAttribute('d','M0 21H180');bar.style.width='0%';return;}
+ const n=Math.max(1,Math.min(series.length,1+Math.floor((series.length-1)*fraction)));
+ const lo=Math.min(.99,...series,...(reference||[])),hi=Math.max(1.01,...series,...(reference||[]));
+ const path=series=>series.slice(0,n).map((v,i)=>(i?'L':'M')+(i*180/Math.max(1,series.length-1)).toFixed(2)+' '+(34-30*(v-lo)/(hi-lo)).toFixed(2)).join('');
+ line.setAttribute('d',path(series));if(reference)ref.setAttribute('d',path(reference));
+ net.textContent=pct(series[n-1]-1);tick.textContent=busy?String(n-1).padStart(2,'0')+' / '+String(series.length-1).padStart(2,'0'):'';
+ bar.style.width=(fraction*100)+'%';
+}
+function runBattle(preset=null){
+ if(busy)return;
+ $('fightError').textContent='';command.removeAttribute('aria-invalid');let x,party;
+ try{party=preset&&isDaily()?[{strategy:validate(preset),asset:'original',weight:1}]:dataset();x=isDaily()?Daily.simulate(Dungeon,duel.model,party[0].strategy):duel?Duel.simulate(Dungeon,party[0].strategy):expedition(rooms[idx],party);}catch(e){$('fightError').textContent=command.value.trim()?e.message.replace(/^Chevalier 1 : /,'')+' Le jeu n’exécute pas de script complet.':e.message;command.setAttribute('aria-invalid','true');command.focus();ArcadeLang.apply($('fightError'));return;}
+ const i=idx;const cues=BattleCues.derive(x),beats=cues.filter(c=>!c.final);x.lastCue=cues.at(-1);
+ const ref=rooms[i].id==='lab'||isDaily()?x.baseline.equity:null;
+ let cueIndex=0,lastBar=0,feeShown=-Infinity,feeAnim=null,peak=1,crossed=false;
+ const fees=x.result.feesByBar||[];
+ function stamp(value,kind){
+  const box=$('tradeCue');box.parentElement.dataset.kind=kind;
+  box.textContent=value;if(feeAnim)feeAnim.cancel();
+  feeAnim=box.animate([{opacity:0,translate:'0 5px'},{opacity:1,translate:'0 0',offset:.19},{opacity:.87,offset:.7},{opacity:0,translate:'0 -8px'}],{duration:430,easing:'ease-out'});
+ }
+
+ const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+ $('stage').toggleAttribute('data-reduced',reduced);$('debrief').open=false;
+ showCue(null);busy=true;render();
+ const duration=reduced?0:2480,start=performance.now();
+ function frame(time){
+  const progress=duration?Math.min(1,Math.max(0,(time-start)/duration)):1;
+  const bar=Math.floor(progress*(x.result.equity.length-1));
+  if(bar!==lastBar){
+   let paid=0,riskCross=false;
+   for(let j=lastBar+1;j<=bar;j++){const v=x.result.equity[j];peak=Math.max(peak,v);if(!crossed&&1-v/peak>=.15){crossed=true;riskCross=true;}paid+=fees[j]||0;}
+   lastBar=bar;drawLive(x.result.equity,progress,ref);
+   if(!reduced&&riskCross)stamp(locale('BAISSE DEPUIS LE PIC ≥ 15 %','DRAWDOWN ≥ 15%'),'dd');
+   else if(!reduced&&paid>0&&time-feeShown>185){feeShown=time;stamp(locale('FRAIS ','FEES ')+'−'+pct(paid,false),'fee');}
+  }
+  if(!reduced&&beats[cueIndex]&&progress>=beats[cueIndex].progress&&progress<1)showCue(beats[cueIndex++]);
+  if(progress<1){requestAnimationFrame(frame);return;}
+  x.fresh=x.pass&&!loot.has(rooms[i].id);x.party=party;
+  if(x.pass){loot.add(rooms[i].id);try{localStorage.setItem('alphaDungeon.v02.relics',JSON.stringify([...loot]));}catch{}}
+  if(isDaily())try{
+   const key='alphaDungeon.d1.best',raw=JSON.parse(localStorage.getItem(key)||'{}');
+   const best=raw&&typeof raw==='object'&&!Array.isArray(raw)?raw:{};
+   const score=Daily.score(x.result),prior=best[x.model.date];x.record=Number.isInteger(prior)&&score>prior;
+   if(!Number.isInteger(prior)||score>prior){best[x.model.date]=score;const sorted=Object.entries(best).sort(([a],[b])=>b.localeCompare(a)).slice(0,31);localStorage.setItem(key,JSON.stringify(Object.fromEntries(sorted)));}
+  }catch{}
+  if(duel&&!isDaily()){const score=Duel.score(x.result);x.record=personalBest!==null&&score>personalBest;if(personalBest===null||score>personalBest){personalBest=score;try{localStorage.setItem('alphaDungeon.ad1.best',String(score));}catch{}}}
+  scored[i]=x;busy=false;render();$('verdict').tabIndex=-1;$('verdict').focus({preventScroll:true});
+  if($('results').getBoundingClientRect().top>innerHeight-100)$('results').scrollIntoView({block:'start',behavior:reduced?'instant':'smooth'});
+ }
+ drawLive(x.result.equity,0,ref);requestAnimationFrame(frame);
+}
+$('commandForm').onsubmit=e=>{e.preventDefault();runBattle();};
+$('useExample').onclick=()=>{command.value=readyExample;command.dispatchEvent(new Event('input'));command.focus();};
+command.oninput=()=>{command.removeAttribute('aria-invalid');$('fightError').textContent='';};
+command.onpaste=e=>{
+ const value=e.clipboardData?.getData('text')||'';
+ if(/[\r\n\u0085\u2028\u2029]/.test(value.trim())||value.trim().length>240){
+   e.preventDefault();command.setAttribute('aria-invalid','true');$('fightError').textContent='Colle une seule ligne, de 240 caractères au maximum.';
+ }
+};
+$('compare').onclick=()=>{
+ const x=scored[idx];if(!x)return;
+ const low=expedition(rooms[idx],x.party,{cost:6,seed:x.seed});
+ x.compare='Même marché et mêmes règles : '+pct(low.result.net)+' net à 6 pb contre '+pct(x.result.net)+' à '+x.cost+' pb. Le score officiel ne change pas.';
+ render();
+};
+$('next').onclick=()=>{if(idx<rooms.length-1&&!busy){idx++;render();$('fight').focus();}};
+$('goSquad').onclick=()=>{if(duel)leaveDuel(false);lastForgeButton='goSquad';showRoster();$('forge').showModal();ArcadeLang.apply($('forge'));};
+$('buildFirst').onclick=()=>showBuilder(squad[0],'buildFirst');
+$('closeForge').onclick=()=>$('forge').close();
+$('forge').addEventListener('close',()=>{showRoster();$(lastForgeButton).focus({preventScroll:true});});
+$('add').onclick=()=>{if(squad.length<3&&!busy){squad.push(newKnight(squad.length,squad.length===1?'rates':'equity'));balanced();$('s'+squad.at(-1).id).focus();}};
+$('equal').onclick=balanced;
+for(let i=0;i<16;i++){const e=mk('i');e.style.cssText='--x:'+((i*37+12)%97)+'%;--d:'+(3+i%5*.53)+'s;--delay:-'+(i*.31)+'s';$('embers').append(e);}
+$('startDuel').onclick=()=>{if(enterDuel(Duel.ENTRY))$('fight').focus();};
+$('dailyHome').onclick=()=>{if(enterDaily(Daily.today()))$('fight').focus();};
+document.querySelectorAll('[data-preset]').forEach((el,i)=>el.onclick=()=>{
+ const model=isDaily()?duel.model:Daily.today();
+ if(enterDaily(model,!!location.hash))runBattle(Daily.presets[i]);
+});
+$('langEn').onclick=()=>{ArcadeLang.set('en');render();};
+$('langFr').onclick=()=>{ArcadeLang.set('fr');render();};
+$('leaveDuel').onclick=()=>leaveDuel();
+function enterChallenge(value,pin=true){const d=Daily.parse(value);return d?enterDaily(d,pin):enterDuel(value);}
+$('duelForm').onsubmit=e=>{e.preventDefault();if(enterChallenge($('duelInput').value.trim().toUpperCase())){$('duelError').textContent='';$('fight').focus();}else $('duelError').textContent=locale('Code invalide. Exemple : D1:2026-12-15.','Invalid code. Try D1:2026-12-15.');};
+$('shareScore').onclick=showShare;$('closeShare').onclick=()=>$('shareDialog').close();
+$('copyCode').onclick=()=>copyField('shareCode');$('copyLink').onclick=()=>copyField('shareLink');
+window.addEventListener('hashchange',()=>{const h=challengeHash();if(h)enterChallenge(h);else if(duel)leaveDuel();});
+renderCards();render();
+const h=challengeHash();
+if(!h)enterDaily();
+else if(!enterChallenge(h)){$('duelError').textContent=locale('Ce lien ne contient pas un défi compatible.','This link does not contain a compatible challenge.');$('duelForm').parentElement.open=true;enterDaily();}
+})();
+
+</script></body></html>

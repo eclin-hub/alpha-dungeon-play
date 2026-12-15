@@ -1,0 +1,391 @@
+[
+  {
+    "label": "GPT-6.3 Astra",
+    "thesis": "Diversify regime-sensitive sleeves and cut exposure when drawdown breaches a preset limit.",
+    "squad": {
+      "name": "GPT-6.3 Astra",
+      "provenance": "hand-authored fictional presets; not outputs of the named models and not measured AI performance.",
+      "sleeves": [
+        {
+          "weight": 0.6,
+          "rules": [
+            {
+              "when": [
+                {
+                  "metric": "dd",
+                  "op": ">=",
+                  "value": 0.12
+                }
+              ],
+              "target": 0
+            },
+            {
+              "when": [
+                {
+                  "metric": "return",
+                  "op": ">",
+                  "value": 0.014,
+                  "window": 12
+                }
+              ],
+              "target": 0.85
+            },
+            {
+              "when": [
+                {
+                  "metric": "return",
+                  "op": "<",
+                  "value": -0.026,
+                  "window": 12
+                }
+              ],
+              "target": -0.45
+            }
+          ],
+          "otherwise": "cash"
+        },
+        {
+          "weight": 0.4,
+          "rules": [
+            {
+              "when": [
+                {
+                  "metric": "return",
+                  "op": ">",
+                  "value": 0.007,
+                  "window": 5
+                },
+                {
+                  "metric": "volatility",
+                  "op": "<",
+                  "value": 0.035,
+                  "window": 12
+                }
+              ],
+              "target": 0.4
+            }
+          ],
+          "otherwise": "cash"
+        }
+      ]
+    },
+    "metadata": {
+      "status": "reference_fixture",
+      "provider": "OpenAI",
+      "requested_model_id": "gpt-6.3-astra",
+      "model_id": null,
+      "temperature": null,
+      "requested_temperature": 0,
+      "blind_prompt_hash": "92dcb57685db3d1876e858f945c7b469287ee5b0b804869cba7d19bb39f756ea",
+      "request_id": null,
+      "response_sha256": null
+    }
+  },
+  {
+    "label": "Claude Fable 5.2",
+    "thesis": "Use disciplined state exits and only size up when the tape confirms direction.",
+    "squad": {
+      "name": "Claude Fable 5.2",
+      "provenance": "hand-authored fictional presets; not outputs of the named models and not measured AI performance.",
+      "sleeves": [
+        {
+          "weight": 0.72,
+          "rules": [
+            {
+              "when": [
+                {
+                  "metric": "trade_pnl",
+                  "op": "<",
+                  "value": -0.04
+                }
+              ],
+              "target": 0
+            },
+            {
+              "when": [
+                {
+                  "metric": "rsi",
+                  "op": "<",
+                  "value": 36,
+                  "window": 9
+                },
+                {
+                  "metric": "volatility",
+                  "op": "<",
+                  "value": 0.06,
+                  "window": 9
+                }
+              ],
+              "target": 0.55
+            },
+            {
+              "when": [
+                {
+                  "metric": "rsi",
+                  "op": ">",
+                  "value": 57,
+                  "window": 9
+                }
+              ],
+              "target": 0
+            }
+          ],
+          "otherwise": "hold"
+        },
+        {
+          "weight": 0.28,
+          "rules": [
+            {
+              "when": [
+                {
+                  "metric": "rsi",
+                  "op": ">",
+                  "value": 75,
+                  "window": 12
+                }
+              ],
+              "target": -0.25
+            }
+          ],
+          "otherwise": "cash"
+        }
+      ]
+    },
+    "metadata": {
+      "status": "reference_fixture",
+      "provider": "Anthropic",
+      "requested_model_id": "claude-fable-5-2",
+      "model_id": null,
+      "temperature": null,
+      "requested_temperature": 0,
+      "blind_prompt_hash": "92dcb57685db3d1876e858f945c7b469287ee5b0b804869cba7d19bb39f756ea",
+      "request_id": null,
+      "response_sha256": null
+    }
+  },
+  {
+    "label": "Gemini 4 Carbon",
+    "thesis": "Blend slower trend signals with a separate reversal sleeve.",
+    "squad": {
+      "name": "Gemini 4 Carbon",
+      "provenance": "hand-authored fictional presets; not outputs of the named models and not measured AI performance.",
+      "sleeves": [
+        {
+          "weight": 0.52,
+          "rules": [
+            {
+              "when": [
+                {
+                  "metric": "breakoutGap",
+                  "op": ">",
+                  "value": 0.003,
+                  "window": 12
+                },
+                {
+                  "metric": "volatility",
+                  "op": ">",
+                  "value": 0.012,
+                  "window": 8
+                }
+              ],
+              "target": 0.8
+            }
+          ],
+          "otherwise": "cash"
+        },
+        {
+          "weight": 0.48,
+          "rules": [
+            {
+              "when": [
+                {
+                  "metric": "return",
+                  "op": "<",
+                  "value": -0.02,
+                  "window": 7
+                },
+                {
+                  "metric": "volatility",
+                  "op": ">",
+                  "value": 0.017,
+                  "window": 7
+                }
+              ],
+              "target": -0.6
+            }
+          ],
+          "otherwise": "cash"
+        }
+      ]
+    },
+    "metadata": {
+      "status": "reference_fixture",
+      "provider": "Google",
+      "requested_model_id": "gemini-4-carbon",
+      "model_id": null,
+      "temperature": null,
+      "requested_temperature": 0,
+      "blind_prompt_hash": "92dcb57685db3d1876e858f945c7b469287ee5b0b804869cba7d19bb39f756ea",
+      "request_id": null,
+      "response_sha256": null
+    }
+  },
+  {
+    "label": "Grok 4.7",
+    "thesis": "React quickly to asymmetric price moves with long and short rules.",
+    "squad": {
+      "name": "Grok 4.7",
+      "provenance": "hand-authored fictional presets; not outputs of the named models and not measured AI performance.",
+      "sleeves": [
+        {
+          "weight": 1,
+          "rules": [
+            {
+              "when": [
+                {
+                  "metric": "bars_in_trade",
+                  "op": ">=",
+                  "value": 6
+                }
+              ],
+              "target": 0
+            },
+            {
+              "when": [
+                {
+                  "metric": "trade_pnl",
+                  "op": "<",
+                  "value": -0.052
+                }
+              ],
+              "target": 0
+            },
+            {
+              "when": [
+                {
+                  "metric": "return",
+                  "op": ">",
+                  "value": 0.023,
+                  "window": 4
+                }
+              ],
+              "target": 1
+            },
+            {
+              "when": [
+                {
+                  "metric": "return",
+                  "op": "<",
+                  "value": -0.023,
+                  "window": 4
+                }
+              ],
+              "target": -0.85
+            }
+          ],
+          "otherwise": "hold"
+        }
+      ]
+    },
+    "metadata": {
+      "status": "reference_fixture",
+      "provider": "Grok Build",
+      "requested_model_id": null,
+      "model_id": null,
+      "temperature": null,
+      "requested_temperature": 0,
+      "blind_prompt_hash": "92dcb57685db3d1876e858f945c7b469287ee5b0b804869cba7d19bb39f756ea",
+      "request_id": null,
+      "response_sha256": null
+    }
+  },
+  {
+    "label": "DeepSeek V4.1",
+    "thesis": "Use volatility and price action to decide when to take risk or sit in cash.",
+    "squad": {
+      "name": "DeepSeek V4.1",
+      "provenance": "hand-authored fictional presets; not outputs of the named models and not measured AI performance.",
+      "sleeves": [
+        {
+          "weight": 0.45,
+          "rules": [
+            {
+              "when": [
+                {
+                  "metric": "return",
+                  "op": ">",
+                  "value": 0.013,
+                  "window": 18
+                },
+                {
+                  "metric": "dd",
+                  "op": "<",
+                  "value": 0.08
+                }
+              ],
+              "target": 0.6
+            }
+          ],
+          "otherwise": "cash"
+        },
+        {
+          "weight": 0.35,
+          "rules": [
+            {
+              "when": [
+                {
+                  "metric": "return",
+                  "op": "<",
+                  "value": -0.019,
+                  "window": 14
+                },
+                {
+                  "metric": "rsi",
+                  "op": "<",
+                  "value": 46,
+                  "window": 14
+                }
+              ],
+              "target": -0.45
+            }
+          ],
+          "otherwise": "cash"
+        },
+        {
+          "weight": 0.2,
+          "rules": [
+            {
+              "when": [
+                {
+                  "metric": "rsi",
+                  "op": "<",
+                  "value": 31,
+                  "window": 7
+                },
+                {
+                  "metric": "volatility",
+                  "op": "<",
+                  "value": 0.043,
+                  "window": 14
+                }
+              ],
+              "target": 0.25
+            }
+          ],
+          "otherwise": "cash"
+        }
+      ]
+    },
+    "metadata": {
+      "status": "reference_fixture",
+      "provider": "DeepSeek",
+      "requested_model_id": null,
+      "model_id": null,
+      "temperature": null,
+      "requested_temperature": 0,
+      "blind_prompt_hash": "92dcb57685db3d1876e858f945c7b469287ee5b0b804869cba7d19bb39f756ea",
+      "request_id": null,
+      "response_sha256": null
+    }
+  }
+]
