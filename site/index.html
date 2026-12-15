@@ -21,8 +21,8 @@
 html{background:#08090d;color:#eef8fc;color-scheme:dark}
 [hidden],dialog:not([open]),#forge:not([open])> :not(summary){display:none!important}
 </style>
-<link rel="stylesheet" href="./rogue-1ee57261e62c3f5d.css">
-<script defer src="./rogue-83d181111ae03628.js"></script>
+<link rel="stylesheet" href="./rogue-57bdaaf71edb8563.css">
+<script defer src="./rogue-de2067f616c13fed.js"></script>
 </head>
 <body class="rogue">
 <noscript><p>Alpha Dungeon needs JavaScript to run the simulation.</p></noscript>
@@ -42,14 +42,14 @@ html{background:#08090d;color:#eef8fc;color-scheme:dark}
  <section id="gauntletPanel" class="gauntlet-panel" hidden aria-labelledby="floorTitle">
   <div class="floor-top"><div><p class="eyebrow" id="floorCounter"></p><h2 id="floorTitle"></h2></div><div class="floor-nav"><label><span data-label="floorSelect">Floor select</span><select id="floorSelect"></select></label><button class="ghost" id="resetCampaign" type="button" data-label="resetCampaign">Reset run</button></div></div>
   <div class="floor-specs"><div><h3 data-label="floorClear">Clear conditions</h3><p id="floorHurdle"></p></div><div><h3 data-label="floorHazards">Hazard modifiers</h3><p id="floorHazards"></p></div></div>
-  <section class="active-contract" aria-labelledby="activeContractTitle"><h3 class="eyebrow" id="activeContractTitle" data-label="activeContract">Active Contract</h3><div id="floorContract"></div></section><p class="note" id="campaignStatus"></p>
+  <section class="active-contract" aria-labelledby="activeContractTitle"><h3 class="eyebrow" id="activeContractTitle" data-label="activeContract">Active Contract</h3><div id="floorContract"></div></section><p class="note" id="campaignStatus"></p><p class="note" id="ruleSetLink"></p>
  </section>
  <div class="presets" role="group" data-aria="presets">
   <button type="button" class="tarot" data-quick="trend"><b data-label="trend">Trend Follower</b><span data-label="trendTip">Ride the tape</span></button>
   <button type="button" class="tarot" data-quick="revert"><b data-label="revert">Mean Reversion</b><span data-label="revertTip">Fade the move</span></button>
   <button type="button" class="tarot" data-quick="break"><b data-label="breakout">Vol Breakout</b><span data-label="breakoutTip">Chase the break</span></button>
  </div>
- <form id="strategy" class="strategy"><label for="expression" class="eyebrow" data-label="oneLine">YOUR RULE</label><div class="strategy-row"><input id="expression" placeholder="close > sma(20)" type="text" maxlength="480" aria-describedby="ruleStatus ruleExample" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="primary" data-label="run">Run arena</button></div><div class="rule-feedback"><output id="ruleStatus" for="expression" role="status"></output><p id="ruleExample" class="note"></p><div id="ruleChips" class="rule-chips" hidden>
+ <form id="strategy" class="strategy"><button type="button" class="ghost" id="volumeStarter" data-label="volumeStarter" hidden>Load a volume rule</button><details id="portfolioPanel" hidden><summary data-label="podRules">Independent asset rules</summary><p class="note" data-label="podHelp">Blank fields reuse the main rule. Capital is divided equally; any Forge sleeves divide the allocation within each asset.</p><div id="portfolioInputs" class="portfolio-inputs"></div></details><label for="expression" class="eyebrow" data-label="oneLine">YOUR RULE</label><div class="strategy-row"><input id="expression" placeholder="close > sma(20)" type="text" maxlength="480" aria-describedby="ruleStatus ruleExample" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="primary" data-label="run">Run arena</button></div><div class="rule-feedback"><output id="ruleStatus" for="expression" role="status"></output><p id="ruleExample" class="note"></p><div id="ruleChips" class="rule-chips" hidden>
  <button type="button" class="ghost" data-insert="close">close</button><button type="button" class="ghost" data-insert="sma(25)">sma(25)</button><button type="button" class="ghost" data-insert="return(10)">return(10)</button><button type="button" class="ghost" data-insert="pos">pos</button><button type="button" class="ghost" data-insert="trade_pnl">trade_pnl</button><button type="button" class="ghost" data-insert=" ? 0.75 : 0">? :</button>
  </div></div><p id="activeBuild" class="muted"></p><p id="loadError" role="alert"></p></form>
  <div class="daily-journal" id="journalPanel" data-daily-only aria-label="Local daily journal">
@@ -70,7 +70,7 @@ html{background:#08090d;color:#eef8fc;color-scheme:dark}
   <p class="combat-event" id="combatEvent" aria-hidden="true"></p><div class="meter" aria-hidden="true"><i id="progressBar"></i></div>
  </div>
  <section class="risk-desk" aria-labelledby="liveRiskTitle"><h2 class="eyebrow" id="liveRiskTitle" data-label="riskDesk">Risk desk · live</h2><div class="risk-grid" id="liveRisk"></div></section>
- <div class="rank-actions chart-legend"><span class="player-legend" data-label="legendYou">Your squad</span><span class="bench-legend" data-label="legendBench">Buy &amp; Hold</span><span class="ghost-legend" id="ghostName"></span></div><p class="fee-counter" id="liveFee"></p><div class="rival-deck" id="rivalDeck"></div>
+ <div class="rank-actions chart-legend"><span class="player-legend" data-label="legendYou">Your squad</span><span class="bench-legend" data-label="legendBench">Buy &amp; Hold</span><span class="ghost-legend" id="ghostName"></span></div><p class="fee-counter" id="liveFee"></p><div class="risk-grid friction-grid" id="liveFriction" hidden></div><div class="rival-deck" id="rivalDeck"></div>
 </section>
 <section id="post" hidden aria-labelledby="postTitle">
  <div class="post-head"><div><p class="eyebrow" id="postTag"></p><h1 id="postTitle" data-label="postTitle">Post-Mortem</h1><p id="badge" class="badge"></p></div><button type="button" id="replay" class="primary" data-label="loadout">Back to Loadout</button></div>
@@ -85,7 +85,7 @@ html{background:#08090d;color:#eef8fc;color-scheme:dark}
  <div class="ghost-verdict" id="ghostVerdict" hidden><strong id="ghostVerdictText"></strong><details><summary data-label="revealRule">Reveal challenger strategy</summary><pre id="revealedRule"></pre></details></div>
  <div id="floorOutcome" class="floor-outcome" hidden><div><strong id="floorOutcomeTitle"></strong><p id="floorOutcomeNote" class="note"></p></div><button id="tweakGauntlet" type="button" class="ghost" data-label="tweakGauntlet">Tweak rule in Forge</button></div>
  <section class="broker-desk" id="brokerPost" hidden aria-labelledby="brokerPostTitle"><h2 id="brokerPostTitle" data-label="brokerTitle">Pick your Prime Broker contract</h2><p id="brokerResume" class="note" data-label="resumeDraft" hidden>Your floor clear is saved. Draft a contract to continue.</p><div class="broker-options"></div></section>
- <div class="metrics" id="metrics"></div>
+ <div class="metrics" id="metrics"></div><div class="risk-grid friction-grid" id="postFriction" hidden></div>
  <section class="results chart-review" aria-labelledby="chartReviewTitle">
   <h2 id="chartReviewTitle" data-label="chartReviewTitle">Replay the tape</h2>
   <p class="note" data-label="chartHint">Drag to inspect each tick. Lines show cumulative return after fees.</p>

@@ -1,5 +1,11 @@
 # Changelog
 
+## R4.5: Institutional Gauntlet
+
+- G2 uses synthetic OHLCV, multi-asset portfolios, square-root liquidity impact and a stated per-year short borrow rate. The arcade G1 campaign is archived with separate saves.
+- Volume-aware rules, one target per asset, risk hurdles calibrated by floor, and separate commission/impact/borrow telemetry.
+- G2 scales the Alpha Score risk gates by portfolio size. Historical Replay gains the same volume indicators; the Daily is unchanged.
+
 ## R4.4: Historical Replay
 
 - Separate, unranked local replay for OHLCV files and causal auxiliary signals. Missing data fails explicitly.
