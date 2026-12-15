@@ -20,7 +20,7 @@ Pick a tutorial rule, run the Daily, and race five reference rivals on the same 
 
 ## Market rules
 
-- **Daily R3/R4 and Expedition:** synthetic scenarios. A rule reads only observed closes and position state. Orders fill at the next close, and absolute target turnover costs 30 bp per sleeve, including exits. A full short-to-long flip uses two units. No financing is modeled here.
+- **Daily R3/R4 and Expedition:** synthetic scenarios. A rule sees only data through the last known close and position state. Daily R4 offers explicitly synthetic candle and volume proxies derived from that close history, with original closes unchanged. Archived R3 stays close-only. Orders fill at the next close, and absolute target turnover costs 30 bp per sleeve, including exits. A full short-to-long flip uses two units. No financing is modeled here.
 - **Institutional Gauntlet (G2):** seeded synthetic OHLCV, next-open execution, and separate broker commission, volume-driven impact and short borrow. These costs are modeled, not a quote or a capacity forecast.
 - **Historical Replay:** decisions use observed bars and available timestamped signals; orders fill at the next open with the enabled simulated costs. No mode places real orders.
 
@@ -39,6 +39,8 @@ Arithmetic `+ - * /`, comparisons `> < >= <= == !=`, logic `&& || !`,
 grouping and nested ternaries. Context: `close`, `pos`, `trade_pnl`,
 `bars_in_trade`, `dd`, `peak_dd`; signals: `sma(n)`, `ema(n)`,
 `return(n)`, `vol(n)` (alias `volatility(n)`), `rsi(n)`, `breakoutGap(n)`.
+Daily R4 and Gauntlet also support `open`, `high`, `low`, `volume`,
+`volume_sma(n)`, `vwap(n)`, `obv(n)`, and `rel_volume(n)`.
 Windows must be integer literals from 2 to 200. Out-of-range final numbers are
 clamped; unresolved/non-finite executed arithmetic falls back to cash.
 

@@ -78,6 +78,29 @@ function metric(prices,name,n){
   default:return null;
  }
 }
+// Close-only R2/R3/R4 tapes remain bit-for-bit unchanged. These are explicit
+// synthetic proxies, not observed OHLCV; a candle depends only on its own
+// close, prior close and index (including warm-up). No RNG stream is consumed.
+function syntheticBar(prices,i){
+ const close=prices[i],open=i>0?prices[i-1]:close;
+ const move=Math.abs(close/open-1),spread=.0005+Math.min(.03,move)*.25;
+ let h=Math.imul(i+1,0x9e3779b9)^Math.floor(close*100)^Math.floor(open*100);
+ h=Math.imul(h^(h>>>16),0x7feb352d);h=(h^(h>>>15))>>>0;
+ const volume=800+800*(h/4294967296)+8000*Math.min(.25,move);
+ return {open,high:Math.max(open,close)*(1+spread),low:Math.min(open,close)/(1+spread),close,volume};
+}
+function syntheticContext(priorPrices){
+ const candle=syntheticBar(priorPrices,priorPrices.length-1);
+ return {...candle,metric(name,n){
+  if(name==='volume_sma'||name==='vwap'||name==='obv'||name==='rel_volume'){
+   const volume=typeof module!=='undefined'&&module.exports?require('./volume-indicators.cjs'):root.RogueVolume;
+   const lookback=n+Number(name==='obv'||name==='rel_volume');
+   const start=Math.max(0,priorPrices.length-lookback);
+   return volume.metric(Array.from({length:priorPrices.length-start},(_,i)=>syntheticBar(priorPrices,start+i)),name,n);
+  }
+  return metric(priorPrices,name,n);
+ }};
+}
 function replay(scenario,decide,opts={}){
  if(typeof decide!=='function')throw Error('Règle manquante.');
  const {prices:p,warmup,ticks}=scenario??{};
@@ -130,8 +153,7 @@ function replay(scenario,decide,opts={}){
   let target=0;
   if(!net.bust){
    const priorPrices=Object.freeze(prices.slice(0,i));
-   const ctx=Object.freeze({priorPrices,close:last,lastClose:last,bar:tick,tick,
-    state,...state,metric:(name,n)=>metric(priorPrices,name,n)});
+   const ctx=Object.freeze({priorPrices,...syntheticContext(priorPrices),close:last,lastClose:last,bar:tick,tick,state,...state});
    target=decide(ctx);
    if(!Number.isFinite(target)||target< -1||target>1)throw Error('Position cible hors limites (−1 à +1).');
   }
@@ -172,6 +194,6 @@ function daily(date=new Date(),version='R2'){
  let seed=2166136261;for(const ch of version+':'+date)seed=Math.imul(seed^ch.charCodeAt(0),16777619)>>>0;
  return Object.freeze({id:version+':'+date,date,seed,roomId:REGIMES[seed%4].id});
 }
-const api=Object.freeze({TICKS,WARMUP,DEFAULT_FEE,REGIMES,room,replay,baseline,daily,metric});
+const api=Object.freeze({TICKS,WARMUP,DEFAULT_FEE,REGIMES,room,replay,baseline,daily,metric,syntheticBar,syntheticContext});
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.RogueEngine=api;
 })(typeof globalThis==='undefined'?this:globalThis);

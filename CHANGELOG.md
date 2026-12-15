@@ -1,5 +1,10 @@
 # Changelog
 
+## R4.5.4: OHLCV in the Arena
+
+- Daily R4 and archived arcade Gauntlet run volume rules end to end using deterministic synthetic candle and volume proxies, without changing historical closes or fees. Archived R2/R3 ghosts retain their original rules.
+- The Forge supports candle fields and volume averages. The quick-fill is available wherever the Arena has OHLCV inputs.
+
 ## R4.5.3: Launch hardening
 
 - Hidden panels and controls stay hidden when layout rules set their display.

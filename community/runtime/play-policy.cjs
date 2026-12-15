@@ -66,9 +66,9 @@ function planFor(config,day){
   if(isR4(day))return [{weight:1,decide:Rule.compile(config.line)}];
   const text=typeof config.line==='string'?config.line.trim():'';
   // Keep the execution semantics of every historical line already representable.
-  return [{weight:1,decide:(scalar.test(text)||condition.test(text)?oldLine:Rule.compile)(config.line)}];
+  return [{weight:1,decide:(scalar.test(text)||condition.test(text)?oldLine:Rule.compileLegacy)(config.line)}];
  }
- if(config?.kind==='forge')return F.compileSleeves(config.squad);
+ if(config?.kind==='forge')return F.compileSleeves(config.squad,{ohlcv:isR4(day)});
  throw new Error('Unknown strategy plan');
 }
 const conditionOf=(metric,op,value,window)=>({metric,op,value,...(window===undefined?{}:{window})});

@@ -3,6 +3,8 @@
 const LIMIT=480,MAX_TOKENS=256,MAX_NODES=200,MAX_NESTING=32,MAX_NUMBER=1e9;
 const STATES=new Set(['close','pos','trade_pnl','bars_in_trade','dd','peak_dd']);
 const FUNCTIONS=new Set(['sma','ema','return','vol','volatility','rsi','breakoutGap']);
+const CANDLE_STATES=new Set(['open','high','low','volume']);
+const CANDLE_METRICS=new Set(['volume_sma','vwap','obv','rel_volume']);
 const TWO=new Set(['<=','>=','==','!=','&&','||']);
 const ONE=new Set(['+','-','*','/','!','(',')','<','>','?',':']);
 const NUMBER=/(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?/y,WORD=/[A-Za-z_][A-Za-z_0-9]*/y;
@@ -34,7 +36,7 @@ function tokenize(text){
  }
  out.push({kind:'end',at:text.length});return out;
 }
-function parse(text){
+function parse(text,extraStates,extraMetrics){
  const tokens=tokenize(text);let i=0,depth=0,nodes=0;
  const peek=()=>tokens[i];
  const take=kind=>peek().kind===kind?tokens[i++]:null;
@@ -52,14 +54,14 @@ function parse(text){
   if(n)return node('number',n,{value:n.value});
   const w=take('word');
   if(w){
-   if(FUNCTIONS.has(w.raw)){
+   if(FUNCTIONS.has(w.raw)||extraMetrics?.has(w.raw)){
     expect('(','Expected ( after '+w.raw);
     const arg=expect('number','Expected an integer lookback from 2 to 200');
     if(!/^\d+$/.test(arg.raw)||arg.value<2||arg.value>200)throw syntax('LOOKBACK','Lookback must be an integer from 2 to 200',arg.at);
     expect(')','Expected ) after lookback');
     return node('metric',w,{name:w.raw==='vol'?'volatility':w.raw,n:arg.value});
    }
-   if(STATES.has(w.raw))return node('state',w,{name:w.raw});
+   if(STATES.has(w.raw)||extraStates?.has(w.raw))return node('state',w,{name:w.raw});
    throw syntax('NAME','Unknown indicator or state: '+w.raw,w.at);
   }
   if(take('(')){
@@ -151,17 +153,49 @@ function evaluate(node,ctx){
  return INFINITE;
 }
 function clamp(value){return Math.max(-1,Math.min(1,Number(value)))||0;}
-function compile(text){
- const ast=parse(text);
+function compileAst(ast){
  return ctx=>{const value=evaluate(ast,ctx);return special(value)?0:clamp(value);};
 }
-function preview(text,ctx){
- const value=evaluate(parse(text),ctx);
+function previewAst(ast,ctx){
+ const value=evaluate(ast,ctx);
  return special(value)?{value:null,issue:value.description}:{value:clamp(value)};
 }
+function compile(text){return compileAst(parse(text,CANDLE_STATES,CANDLE_METRICS));}
+function preview(text,ctx){return previewAst(parse(text,CANDLE_STATES,CANDLE_METRICS),ctx);}
+function compileLegacy(text){return compileAst(parse(text));}
+function previewLegacy(text,ctx){return previewAst(parse(text),ctx);}
 function normalize(text){
- parse(text);return text.replace(/[ \t]+/g,' ').trim();
+ parse(text,CANDLE_STATES,CANDLE_METRICS);return text.replace(/[ \t]+/g,' ').trim();
 }
-const api=Object.freeze({compile,preview,normalize,LIMIT});
+function compileReplay(text,{channels=[]}={}){
+ const allowed=/^[A-Za-z][A-Za-z_0-9]{0,63}$/;
+ for(const name of channels)if(typeof name!=='string'||!allowed.test(name)||STATES.has(name)||FUNCTIONS.has(name)||['open','high','low','volume','time','openTime','volume_sma','constructor','prototype','__proto__','toString'].includes(name))throw new Error('Invalid or reserved feature: '+name);
+ const extraMetrics=new Set(['volume_sma','vwap','obv','rel_volume','logReturn','drawup','maxDrawdown','zScore','trendSlope','smaGap','emaGap','downsideVol','upShare','sharpeLike','acceleration','efficiency','rangePosition','medianGap']);
+ for(const name of channels)if(extraMetrics.has(name))throw new Error('Invalid or reserved feature: '+name);
+ const ast=parse(text,new Set(['open','high','low','volume',...channels]),extraMetrics);
+ const inputs=new Set();let lookback=0;
+ function visit(n){
+  if(n.kind==='state'&&(['volume','open','high','low'].includes(n.name)||channels.includes(n.name)))inputs.add(n.name);
+  if(n.kind==='metric'){
+   if(['volume_sma','vwap','obv','rel_volume'].includes(n.name))inputs.add('volume');
+   // One extra close is required for returns, volatility and breakout.
+   lookback=Math.max(lookback,n.n);
+  }
+  for(const key of ['left','right','condition','yes','no'])if(n[key])visit(n[key]);
+ }
+ visit(ast);
+ function decide(ctx){
+  for(const name of inputs)if(!Number.isFinite(ctx?.[name]))throw Error('Missing input: '+name);
+  const x=evaluate(ast,{...ctx,metric(name,n){
+   const value=typeof ctx?.metric==='function'?ctx.metric(name,n):undefined;
+   if(!Number.isFinite(value))throw Error('Unavailable signal: '+name+'('+n+')');
+   return value;
+  }});
+  if(special(x))throw Error('Unavailable signal: '+x.description);
+  return clamp(x);
+ }
+ return Object.freeze({decide,inputs:Object.freeze([...inputs]),lookback});
+}
+const api=Object.freeze({compile,compileReplay,compileLegacy,preview,previewLegacy,normalize,LIMIT});
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.RogueRule=api;
 })(typeof globalThis==='undefined'?this:globalThis);
