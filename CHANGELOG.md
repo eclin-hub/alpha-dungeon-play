@@ -1,5 +1,10 @@
 # Changelog
 
+## R4.1.1: Mobile hotfix
+
+- Fixed squeezed rival controls, wrapped expanded rules and kept the arena HUD on one row.
+- Improved editing and floor selection on phones. Removed the invalid link score from Gauntlet results.
+
 ## R4.1: The Gauntlet
 
 - Separate ten-floor campaign with new seed on reset, per-floor hazards and a pre-launch hurdle.
