@@ -11,11 +11,9 @@ concurrency:
   group: pages
   cancel-in-progress: false
 jobs:
-  publish:
+  package:
     runs-on: ubuntu-latest
     timeout-minutes: 8
-    environment:
-      name: github-pages
     steps:
       - uses: actions/configure-pages@v5
       - name: Fetch and verify the public release payload
@@ -64,4 +62,13 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
+  publish:
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment:
+      name: github-pages
+    steps:
+      - name: Allow the Pages artifact metadata to become visible
+        run: sleep 8
       - uses: actions/deploy-pages@v4
