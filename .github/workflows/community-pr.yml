@@ -1,0 +1,49 @@
+name: Evaluate community strategy PR
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened]
+    branches: [main]
+    paths:
+      - 'community/strategies/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: community-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  community:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      # Security boundary: use the base branch's workflow and only its checkout.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Extract the exact candidate JSON as data only
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_LOGIN: ${{ github.event.pull_request.user.login }}
+        run: node scripts/pr-data.mjs --out "$RUNNER_TEMP/community-candidate-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+      - name: Validate and evaluate on completed UTC seeds
+        run: |
+          CANDIDATE_DIR="$RUNNER_TEMP/community-candidate-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          npm run validate -- --strategies "$CANDIDATE_DIR"
+          npm run community -- --strategies "$CANDIDATE_DIR" --out "$RUNNER_TEMP/community.html" --json "$RUNNER_TEMP/community.json"
+      - name: Show review measurements without publishing
+        run: |
+          node --input-type=module - <<'JS'
+          import fs from 'node:fs';
+          import path from 'node:path';
+          const result = JSON.parse(fs.readFileSync(path.join(process.env.RUNNER_TEMP, 'community.json'), 'utf8'));
+          console.table(result.rows.map(({file, rank, medianNet, meanNet, medianDD})=>({file, rank, medianNetBps:medianNet, meanNetBps:meanNet, medianDrawdownBps:medianDD})));
+          JS

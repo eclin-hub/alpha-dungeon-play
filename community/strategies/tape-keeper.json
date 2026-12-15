@@ -1,0 +1,22 @@
+{
+  "handle": "eclin-hub",
+  "squad": {
+    "name": "Tape Keeper",
+    "sleeves": [
+      {
+        "weight": 1,
+        "otherwise": "cash",
+        "rules": [
+          {
+            "join": "all",
+            "target": 0.25,
+            "when": [
+              { "metric": "return", "window": 14, "op": ">", "value": 0.015 },
+              { "metric": "volatility", "window": 12, "op": "<", "value": 0.018 }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

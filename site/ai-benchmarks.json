@@ -8,17 +8,13 @@
   },
   "models": [
     {
-      "id": "gpt-6.3-astra",
-      "display_name": "GPT-6.3 Astra",
-      "provider": "OpenAI",
       "status": "pending_preset",
-      "compiled_at": null,
-      "sampling_applied": "Not run; omit temperature for the Astra reasoning endpoint.",
+      "display_name": "The Index Keeper · Legacy",
       "thesis": "Diversify regime-sensitive sleeves and cut exposure when drawdown breaches a preset limit.",
+      "compiled_at": null,
       "raw_response": null,
       "squad": {
-        "name": "GPT-6.3 Astra",
-        "provenance": "hand-authored fictional presets; not outputs of the named models and not measured AI performance.",
+        "name": "The Index Keeper · Legacy",
         "sleeves": [
           {
             "weight": 0.6,
@@ -82,21 +78,16 @@
             "otherwise": "cash"
           }
         ]
-      },
-      "receipt": null
+      }
     },
     {
-      "id": "claude-fable-5-2",
-      "display_name": "Claude Fable 5.2",
-      "provider": "Anthropic",
       "status": "pending_preset",
-      "compiled_at": null,
-      "sampling_applied": "Not run; use provider default. Non-default temperature is rejected.",
+      "display_name": "The Tape Rider · Legacy",
       "thesis": "Use disciplined state exits and only size up when the tape confirms direction.",
+      "compiled_at": null,
       "raw_response": null,
       "squad": {
-        "name": "Claude Fable 5.2",
-        "provenance": "hand-authored fictional presets; not outputs of the named models and not measured AI performance.",
+        "name": "The Tape Rider · Legacy",
         "sleeves": [
           {
             "weight": 0.72,
@@ -160,21 +151,16 @@
             "otherwise": "cash"
           }
         ]
-      },
-      "receipt": null
+      }
     },
     {
-      "id": "gemini-4-carbon",
-      "display_name": "Gemini 4 Carbon",
-      "provider": "Google",
       "status": "pending_preset",
-      "compiled_at": null,
-      "sampling_applied": "Not run; use provider default. Custom temperature is ignored.",
+      "display_name": "The Range Hunter · Legacy",
       "thesis": "Blend slower trend signals with a separate reversal sleeve.",
+      "compiled_at": null,
       "raw_response": null,
       "squad": {
-        "name": "Gemini 4 Carbon",
-        "provenance": "hand-authored fictional presets; not outputs of the named models and not measured AI performance.",
+        "name": "The Range Hunter · Legacy",
         "sleeves": [
           {
             "weight": 0.52,
@@ -223,21 +209,16 @@
             "otherwise": "cash"
           }
         ]
-      },
-      "receipt": null
+      }
     },
     {
-      "id": "grok-4.7",
-      "display_name": "Grok 4.7",
-      "provider": "xAI",
       "status": "pending_preset",
-      "compiled_at": null,
-      "sampling_applied": "Not run; the endpoint documents temperature 0 as valid.",
+      "display_name": "The Crash Warden · Legacy",
       "thesis": "React quickly to asymmetric price moves with long and short rules.",
+      "compiled_at": null,
       "raw_response": null,
       "squad": {
-        "name": "Grok 4.7",
-        "provenance": "hand-authored fictional presets; not outputs of the named models and not measured AI performance.",
+        "name": "The Crash Warden · Legacy",
         "sleeves": [
           {
             "weight": 1,
@@ -288,21 +269,16 @@
             "otherwise": "hold"
           }
         ]
-      },
-      "receipt": null
+      }
     },
     {
-      "id": "deepseek-flash",
-      "display_name": "DeepSeek V4.1",
-      "provider": "DeepSeek",
       "status": "pending_preset",
-      "compiled_at": null,
-      "sampling_applied": "Not run; temperature 0 is supported with thinking disabled.",
+      "display_name": "The Breakout Smith · Legacy",
       "thesis": "Use volatility and price action to decide when to take risk or sit in cash.",
+      "compiled_at": null,
       "raw_response": null,
       "squad": {
-        "name": "DeepSeek V4.1",
-        "provenance": "hand-authored fictional presets; not outputs of the named models and not measured AI performance.",
+        "name": "The Breakout Smith · Legacy",
         "sleeves": [
           {
             "weight": 0.45,
@@ -373,8 +349,303 @@
             "otherwise": "cash"
           }
         ]
-      },
-      "receipt": null
+      }
+    }
+  ],
+  "r4": [
+    {
+      "kind": "forge",
+      "label": "The Index Keeper",
+      "thesis": "Long bias with a volatility circuit breaker.",
+      "squad": {
+        "name": "The Index Keeper",
+        "sleeves": [
+          {
+            "weight": 1,
+            "otherwise": "cash",
+            "rules": [
+              {
+                "when": [
+                  {
+                    "metric": "volatility",
+                    "window": 12,
+                    "op": ">",
+                    "value": 0.022
+                  }
+                ],
+                "target": 0,
+                "join": "all"
+              },
+              {
+                "when": [
+                  {
+                    "metric": "volatility",
+                    "window": 12,
+                    "op": "<=",
+                    "value": 0.022
+                  }
+                ],
+                "target": 1,
+                "join": "all"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "forge",
+      "label": "The Tape Rider",
+      "thesis": "Catch sustained runs on both sides, with an explicit neutral exit.",
+      "squad": {
+        "name": "The Tape Rider",
+        "sleeves": [
+          {
+            "weight": 1,
+            "otherwise": "hold",
+            "rules": [
+              {
+                "when": [
+                  {
+                    "metric": "return",
+                    "window": 8,
+                    "op": ">",
+                    "value": 0.019
+                  }
+                ],
+                "target": 1,
+                "join": "all"
+              },
+              {
+                "when": [
+                  {
+                    "metric": "return",
+                    "window": 8,
+                    "op": "<",
+                    "value": -0.023
+                  }
+                ],
+                "target": -1,
+                "join": "all"
+              },
+              {
+                "when": [
+                  {
+                    "metric": "return",
+                    "window": 8,
+                    "op": "<",
+                    "value": 0.004
+                  },
+                  {
+                    "metric": "pos",
+                    "op": ">",
+                    "value": 0
+                  }
+                ],
+                "target": 0,
+                "join": "all"
+              },
+              {
+                "when": [
+                  {
+                    "metric": "return",
+                    "window": 8,
+                    "op": ">",
+                    "value": -0.004
+                  },
+                  {
+                    "metric": "pos",
+                    "op": "<",
+                    "value": 0
+                  }
+                ],
+                "target": 0,
+                "join": "all"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "forge",
+      "label": "The Range Hunter",
+      "thesis": "Fast momentum with a low-volatility filter to limit whipsaw.",
+      "squad": {
+        "name": "The Range Hunter",
+        "sleeves": [
+          {
+            "weight": 1,
+            "otherwise": "cash",
+            "rules": [
+              {
+                "when": [
+                  {
+                    "metric": "return",
+                    "window": 3,
+                    "op": ">",
+                    "value": 0.011
+                  },
+                  {
+                    "metric": "volatility",
+                    "window": 8,
+                    "op": "<",
+                    "value": 0.019
+                  }
+                ],
+                "target": 0.88,
+                "join": "all"
+              },
+              {
+                "when": [
+                  {
+                    "metric": "return",
+                    "window": 3,
+                    "op": "<",
+                    "value": -0.011
+                  },
+                  {
+                    "metric": "volatility",
+                    "window": 8,
+                    "op": "<",
+                    "value": 0.019
+                  }
+                ],
+                "target": -0.88,
+                "join": "all"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "forge",
+      "label": "The Crash Warden",
+      "thesis": "Directional protection during high volatility, with reduced long exposure otherwise.",
+      "squad": {
+        "name": "The Crash Warden",
+        "sleeves": [
+          {
+            "weight": 1,
+            "otherwise": "cash",
+            "rules": [
+              {
+                "when": [
+                  {
+                    "metric": "return",
+                    "window": 5,
+                    "op": "<",
+                    "value": -0.035
+                  },
+                  {
+                    "metric": "volatility",
+                    "window": 10,
+                    "op": ">",
+                    "value": 0.018
+                  }
+                ],
+                "target": -0.9,
+                "join": "all"
+              },
+              {
+                "when": [
+                  {
+                    "metric": "volatility",
+                    "window": 10,
+                    "op": ">",
+                    "value": 0.04
+                  }
+                ],
+                "target": 0,
+                "join": "all"
+              },
+              {
+                "when": [
+                  {
+                    "metric": "return",
+                    "window": 8,
+                    "op": ">",
+                    "value": 0.012
+                  }
+                ],
+                "target": 0.7,
+                "join": "all"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "forge",
+      "label": "The Breakout Smith",
+      "thesis": "Separate breakout and momentum sleeves to diversify re-entry.",
+      "squad": {
+        "name": "The Breakout Smith",
+        "sleeves": [
+          {
+            "weight": 0.52,
+            "otherwise": "cash",
+            "rules": [
+              {
+                "when": [
+                  {
+                    "metric": "breakoutGap",
+                    "window": 12,
+                    "op": ">",
+                    "value": 0.001
+                  }
+                ],
+                "target": 0.95,
+                "join": "all"
+              },
+              {
+                "when": [
+                  {
+                    "metric": "return",
+                    "window": 12,
+                    "op": "<",
+                    "value": -0.027
+                  }
+                ],
+                "target": -0.85,
+                "join": "all"
+              }
+            ]
+          },
+          {
+            "weight": 0.48,
+            "otherwise": "hold",
+            "rules": [
+              {
+                "when": [
+                  {
+                    "metric": "return",
+                    "window": 17,
+                    "op": ">",
+                    "value": 0.026
+                  }
+                ],
+                "target": 0.8,
+                "join": "all"
+              },
+              {
+                "when": [
+                  {
+                    "metric": "return",
+                    "window": 17,
+                    "op": "<",
+                    "value": -0.031
+                  }
+                ],
+                "target": -0.7,
+                "join": "all"
+              }
+            ]
+          }
+        ]
+      }
     }
   ]
 }
