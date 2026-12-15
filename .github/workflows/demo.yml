@@ -26,24 +26,30 @@ jobs:
           import re
           base = 'https://alpha-dungeon-lab-1215.abuzzwood32768.chatgpt.site/'
           manifest = '''
-          c293e6a82b98b07c4886c66747e3df326493c3ab9be342a219341a6979326efe index.html
+          ccf129d70c77034fa7862ce82209030be63158ab06cd5b1744a4198d6d985a47 index.html
+          739be13d382148f2d696c968416fa716b226f6f8790ed5e98b76810db70ef5ad boss-lab.svg
+          93ca3d7ceb1708f8bedadcb8b7a79f0e6802f01edd8199931eec18fcd20766a7 boss-rift.svg
+          6e6e6f3b1a9e67bdf83242fbf108791f3a7dbf8027ee31d6d61231e6866c1095 boss-toll.svg
           d59a5819ab11ecf250dee48223a2a942ad3b2d45f9966068f4a1ff9142a87dc5 ordeal-bg.svg
-          edcd04c0e4d715f3237f4c838542358e220277108f18bea5d3974914b494f41d scenarios/gate-equity.json
-          f102daad156bd27fe157c6e04f7a6bdb0ceaef445e0366a49d1b0c7fdae1a7fc scenarios/gate-rates.json
-          1a0d8e90398502702fcc11de3dd5e67f88445497547583eae171a8233a2d5296 scenarios/lab-original.json
-          071f3701f152e0246896c03bc81c047710bacdce95352451da9a2025631127b7 scenarios/rift-crypto.json
-          cd317142c733608d01b4baaba00d158de66aa407104b9805647b8b85e6795ff7 scenarios/toll-equity.json
-          39d18951abf9cba4a79d4487ee0e61290456ccd7526e858c3e4dc3eed8b03c0f scenarios/lab-equity.json
-          e64cc330ed23785e4c1c82745d327e5ffeea03efe7bd656583f852570ba703a5 scenarios/toll-crypto.json
-          1b9e85724c2dedb062058117ca663ad6df71bc384c4b018fe8613673d87df761 scenarios/lab-rates.json
-          33d7c7113b4069607072ceb77102ed5097bab24d098c10eaa322118f4814c8ad scenarios/toll-rates.json
-          d729d23ed3cb6b611c03bc4e6f58fc4d2ea5cac42789398621ab74057b22b00c scenarios/rift-equity.json
+          d365a8b046cfa57602b5a3e83eb975af1b91952c70e52716ae85485be14fc331 ordeal-lab.svg
+          3d67549f29165897aef82e080876828ce44fdf408f3c35daff5b56f965de6ce1 ordeal-rift.svg
+          977a28df0056b8a6df340bd187a1927ff6a15b2027a365664e0433718d36ec0c ordeal-toll.svg
           859132230cd42f6025af79d62bed67230f39ca8718d9fa3aa2c5b8ee18df6893 scenarios/gate-crypto.json
+          edcd04c0e4d715f3237f4c838542358e220277108f18bea5d3974914b494f41d scenarios/gate-equity.json
           21ec3e99fd9ebf97cec0dab3778503c8a3d50860545feb645f9548fc51bbc7c6 scenarios/gate-original.json
+          f102daad156bd27fe157c6e04f7a6bdb0ceaef445e0366a49d1b0c7fdae1a7fc scenarios/gate-rates.json
           ccbc1353b3a6ffc6749e7a880accad152f218ed493b33a99a5bb205191cdcbbc scenarios/lab-crypto.json
-          bf076b9dd462d9d3e9286884897497647c80154f716c1ef5dec9782492c10487 scenarios/rift-rates.json
-          3ab7295159871d728d5413f98e166aba90703e193fa0d328f7e59b3763d82696 scenarios/toll-original.json
+          39d18951abf9cba4a79d4487ee0e61290456ccd7526e858c3e4dc3eed8b03c0f scenarios/lab-equity.json
+          1a0d8e90398502702fcc11de3dd5e67f88445497547583eae171a8233a2d5296 scenarios/lab-original.json
+          1b9e85724c2dedb062058117ca663ad6df71bc384c4b018fe8613673d87df761 scenarios/lab-rates.json
+          071f3701f152e0246896c03bc81c047710bacdce95352451da9a2025631127b7 scenarios/rift-crypto.json
+          d729d23ed3cb6b611c03bc4e6f58fc4d2ea5cac42789398621ab74057b22b00c scenarios/rift-equity.json
           6fd57972c0a09b674d4ab4e13daf27c790ecdb4d9ed6215418553d25fda5e879 scenarios/rift-original.json
+          bf076b9dd462d9d3e9286884897497647c80154f716c1ef5dec9782492c10487 scenarios/rift-rates.json
+          e64cc330ed23785e4c1c82745d327e5ffeea03efe7bd656583f852570ba703a5 scenarios/toll-crypto.json
+          cd317142c733608d01b4baaba00d158de66aa407104b9805647b8b85e6795ff7 scenarios/toll-equity.json
+          3ab7295159871d728d5413f98e166aba90703e193fa0d328f7e59b3763d82696 scenarios/toll-original.json
+          33d7c7113b4069607072ceb77102ed5097bab24d098c10eaa322118f4814c8ad scenarios/toll-rates.json
           '''.strip().splitlines()
           def fetch(line):
               expected, path = line.split()
