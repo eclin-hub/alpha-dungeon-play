@@ -89,3 +89,19 @@ cleared Floor 8 in isolation. This is a feasibility **probe**, not proof of
 an unbeatable or a fully calibrated campaign. The final strict PF gate is
 unchanged, and passing on real data is not inferred. Re-run with
 `node scripts/balance-g2.cjs` in the source checkout.
+
+## Volume preset check (R4.5.2)
+
+The volume quick-fill uses this unchanged, causal rule:
+
+```text
+return(8) < -0.025 || vol(10) > 0.032 ? 0 : (close > sma(25) * 1.01 && volume > volume_sma(20) * 0.9 ? 0.65 : (pos > 0 && close > sma(30) * 0.992 ? pos : 0))
+```
+
+On campaign seeds 0–31, using the first offered broker card and the normal
+three lives, **15/32** cleared Floor 1, **3/32** cleared Floor 2, **2/32**
+cleared Floor 3 and **0/32** cleared Floor 4. A non-liquidation hurdle miss
+stops this test because replaying the same rule and tape cannot change it.
+In separate first-attempt tests without contracts, passes from Floors 1
+through 10 were 15, 8, 4, 3, 1, 3, 0, 0, 0, 0 out of 32. The preset is
+not characterized as full-campaign calibrated.

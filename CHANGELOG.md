@@ -1,5 +1,10 @@
 # Changelog
 
+## R4.5.2: Gauntlet first paint
+
+- Direct Gauntlet URLs hide Daily widgets and show campaign copy even while the game bundle loads. Switching modes restores the correct controls immediately.
+- The volume quick-fill now uses the requested momentum, volatility, volume and hold/exit formula.
+
 ## R4.5.1: Gauntlet controls polish
 
 - Mode-specific hero and execution copy; G2 makes the synthetic volume model explicit.

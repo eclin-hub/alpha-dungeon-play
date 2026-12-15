@@ -20,9 +20,22 @@
 /* Critical first paint stays correct when the stylesheet is delayed or blocked. */
 html{background:#08090d;color:#eef8fc;color-scheme:dark}
 [hidden],dialog:not([open]),#forge:not([open])> :not(summary){display:none!important}
+.boot-gauntlet{display:none}
+html[data-gauntlet-boot] :is([data-daily-only],#loadTitle,#loadIntro,.campaign-switch){display:none!important}
+html[data-gauntlet-boot=en] .boot-gauntlet[lang=en],
+html[data-gauntlet-boot=fr] .boot-gauntlet[lang=fr]{display:block}
+html[data-gauntlet-rules=g1] .boot-gauntlet[data-g2],
+html[data-gauntlet-rules=g2] .boot-gauntlet[data-g1]{display:none}
 </style>
+<script>
+(()=>{const q=new URLSearchParams(location.search);if(q.get('mode')!=='gauntlet')return;
+let l='en';try{if(localStorage.getItem('alpha.r2.lang')==='fr')l='fr';}catch{}
+document.documentElement.dataset.gauntletBoot=l;
+document.documentElement.dataset.gauntletRules=q.get('rules')==='G1'?'g1':'g2';
+})();
+</script>
 <link rel="stylesheet" href="./rogue-49c97eb38296ba17.css">
-<script defer src="./rogue-9ac0ae0e8841a687.js"></script>
+<script defer src="./rogue-16f3367e1bbecdd1.js"></script>
 </head>
 <body class="rogue">
 <noscript><p>Alpha Dungeon needs JavaScript to run the simulation.</p></noscript>
@@ -32,7 +45,13 @@ html{background:#08090d;color:#eef8fc;color-scheme:dark}
 <nav class="dungeon-map" id="dungeonMap" aria-label="Dungeon map"></nav>
 <section id="loadout" aria-labelledby="loadTitle">
  <div class="segmented campaign-switch" role="group" data-aria="gameModes"><button type="button" id="gameDaily" aria-pressed="true" data-label="gameDaily">Daily Arena</button><button type="button" id="gameGauntlet" aria-pressed="false" data-label="gameGauntlet">The Gauntlet · 10 floors</button></div>
- <div class="hero royal-hero"><div class="hero-copy"><p class="eyebrow" data-daily-only><span id="dayStamp"></span> · <span data-label="blind">BLIND SEED</span></p><p class="eyebrow" data-label="gauntletBlind" id="gauntletBlind" hidden>The Gauntlet · Blind campaign</p><h1 id="loadTitle" data-label="headline">Outtrade<br>the ghost.</h1><p id="loadIntro" data-label="loadIntro">Zero lookahead. 30 bps on turnover. Outtrade five rivals on today’s blind market.</p></div><figure class="queen-frame"><div id="queenPortrait" aria-hidden="true"></div><figcaption class="eyebrow">Market Queen</figcaption></figure></div>
+ <div class="hero royal-hero"><div class="hero-copy"><p class="eyebrow" data-daily-only><span id="dayStamp"></span> · <span data-label="blind">BLIND SEED</span></p><p class="eyebrow" data-label="gauntletBlind" id="gauntletBlind" hidden>The Gauntlet · Blind campaign</p><h1 id="loadTitle" data-label="headline">Outtrade<br>the ghost.</h1><p id="loadIntro" data-label="loadIntro">Zero lookahead. 30 bps on turnover. Outtrade five rivals on today’s blind market.</p>
+<h1 class="boot-gauntlet" lang="en">Survive the Gauntlet.</h1><h1 class="boot-gauntlet" lang="fr">Survis au Gauntlet.</h1>
+<p class="boot-gauntlet" lang="en" data-g2>Zero lookahead. Real volume market impact. Outtrade five rivals across 10 escalating Gauntlet floors. Synthetic OHLCV.</p>
+<p class="boot-gauntlet" lang="fr" data-g2>Aucun regard vers le futur. Impact calculé à partir du volume. Bats cinq rivaux sur dix étages de difficulté croissante. Bougies OHLCV synthétiques.</p>
+<p class="boot-gauntlet" lang="en" data-g1>10 escalating floors. Sudden-death liquidation. Dynamic slippage. Three margin calls and your campaign is wiped.</p>
+<p class="boot-gauntlet" lang="fr" data-g1>10 étages de plus en plus durs. Liquidation immédiate. Surcoût d’exécution variable. Trois appels de marge et la campagne repart de zéro.</p>
+<p class="note" id="syntheticTape" data-label="syntheticTape" hidden>Synthetic OHLCV</p></div><figure class="queen-frame"><div id="queenPortrait" aria-hidden="true"></div><figcaption class="eyebrow">Market Queen</figcaption></figure></div>
  <div class="challenge-preview" id="challengePreview" data-daily-only hidden>
   <div><strong id="challengeHeadline"></strong><p id="challengeMeta" class="note"></p></div>
   <svg id="challengeChart" viewBox="0 0 640 100" preserveAspectRatio="none" role="img" aria-label="Challenger equity"><path class="challenge-guide"/><path class="challenge-path"/></svg>
