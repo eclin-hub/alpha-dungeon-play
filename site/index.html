@@ -21,8 +21,8 @@
 html{background:#08090d;color:#eef8fc;color-scheme:dark}
 [hidden],dialog:not([open]),#forge:not([open])> :not(summary){display:none!important}
 </style>
-<link rel="stylesheet" href="./rogue-f9da9dc22f91253e.css">
-<script defer src="./rogue-b416004b080c8234.js"></script>
+<link rel="stylesheet" href="./rogue-0cfce63112b63fd0.css">
+<script defer src="./rogue-df15f136354b44a2.js"></script>
 </head>
 <body class="rogue">
 <noscript><p>Alpha Dungeon needs JavaScript to run the simulation.</p></noscript>
@@ -47,14 +47,27 @@ html{background:#08090d;color:#eef8fc;color-scheme:dark}
  <div id="combat" class="combat" data-scene="0">
   <div class="hud"><div class="hud-stat"><span data-label="tick">TICK</span><strong id="tick">0 / 252</strong></div><div class="hud-stat"><span data-label="net">NET RETURN</span><strong id="liveNet">0.00%</strong></div><div class="hud-stat"><span data-label="aiRank">AI RANK</span><strong id="liveRank">1 / 6</strong></div></div>
   <p class="eyebrow" id="arenaRoom"></p><div class="playback" role="group" data-aria="playback"><button type="button" data-speed="1" aria-pressed="true">1×</button><button type="button" data-speed="4" aria-pressed="false">4×</button><button type="button" data-speed="0" aria-pressed="false" data-label="instant">Instant</button></div><h1 id="arenaTitle" data-label="arenaTitle">The arena</h1>
-  <svg class="trace" id="trace" viewBox="0 0 920 280" preserveAspectRatio="none" role="img" aria-label="Live net equity: your run and the leading preset"><path class="grid" d="M0 70H920M0 140H920M0 210H920M230 0V280M460 0V280M690 0V280"/><path class="bench" id="benchLine" d=""/><path class="ghost" id="ghostLine" d=""/><path class="player" id="playerLine" d=""/><circle id="playerSpark" r="4" cx="0" cy="0" fill="#00ff9d"/></svg><div class="particle-deck" id="particles" aria-hidden="true"></div>
+  <svg class="trace equity-plot" id="trace" viewBox="0 0 920 280" preserveAspectRatio="none" role="img" aria-label="Live cumulative net return"><defs><linearGradient id="arenaArea" x2="0" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#00ff9d" stop-opacity=".21"/><stop offset="1" stop-color="#00ff9d" stop-opacity=".035"/></linearGradient></defs><g class="plot-axis" aria-hidden="true"></g><path class="equity-area" fill="url(#arenaArea)"/><path class="bench" id="benchLine"/><path class="ghost" id="ghostLine"/><path class="player" id="playerLine"/><circle id="playerSpark" class="plot-head" r="3.5" visibility="hidden"/></svg><div class="particle-deck" id="particles" aria-hidden="true"></div>
   <p class="combat-event" id="combatEvent" aria-hidden="true"></p><div class="meter" aria-hidden="true"><i id="progressBar"></i></div>
  </div>
  <div class="rank-actions chart-legend"><span class="player-legend" data-label="legendYou">Your squad</span><span class="bench-legend" data-label="legendBench">Buy &amp; Hold</span><span class="ghost-legend" id="ghostName"></span></div><p class="fee-counter" id="liveFee"></p><div class="rival-deck" id="rivalDeck"></div>
 </section>
 <section id="post" hidden aria-labelledby="postTitle">
  <div class="post-head"><div><p class="eyebrow" id="postTag"></p><h1 id="postTitle" data-label="postTitle">Post-Mortem</h1><p id="badge" class="badge"></p></div><button type="button" id="replay" class="primary" data-label="loadout">Back to Loadout</button></div>
+ <section class="grade-panel" id="gradePanel" aria-labelledby="gradeTitle">
+  <div class="grade-head"><div><p class="eyebrow" id="gradeTitle" data-label="gradeTitle">DUNGEON GRADE</p><p id="gradeTier" class="grade-tier"></p></div><strong id="gradeValue" class="grade-value"></strong></div>
+  <meter id="gradeMeter" min="0" max="100" value="0" aria-labelledby="gradeTitle"></meter>
+  <div class="grade-thresholds"><span>0.1% · Larperking</span><span id="grade60">60% · Profitable</span><span>80% · Jane Street Quant</span></div>
+  <details class="grade-details"><summary data-label="gradeExplain">What goes into this grade?</summary><p class="note" data-label="gradeMethod">A game score, not a return or an affiliation. Positive after-fee results start at 60%; the score also considers buy &amp; hold, rival rank, drawdown and fees. No-trade or bankrupt runs score 0.1%.</p></details>
+ </section>
  <div class="metrics" id="metrics"></div>
+ <section class="results chart-review" aria-labelledby="chartReviewTitle">
+  <h2 id="chartReviewTitle" data-label="chartReviewTitle">Replay the tape</h2>
+  <p class="note" data-label="chartHint">Drag to inspect each tick. Lines show cumulative return after fees.</p>
+  <svg class="trace equity-plot" id="postChart" viewBox="0 0 920 280" preserveAspectRatio="none" role="img" aria-labelledby="chartReviewTitle"><defs><linearGradient id="postArea" x2="0" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#00ff9d" stop-opacity=".21"/><stop offset="1" stop-color="#00ff9d" stop-opacity=".035"/></linearGradient></defs><g class="plot-axis" aria-hidden="true"></g><path class="equity-area" fill="url(#postArea)"/><path class="bench"/><path class="ghost"/><path class="player"/><line class="plot-cursor"/><circle class="plot-dot ghost-dot" r="3"/><circle class="plot-dot bench-dot" r="3"/><circle class="plot-dot player-dot" r="4"/></svg>
+  <label class="plot-scrub"><span data-label="chartSlider">Inspect tick</span><output id="chartTick" for="chartRange"></output><input id="chartRange" type="range" min="0" value="0" step="1"></label>
+  <div class="chart-values"><span class="player-legend"><span data-label="legendYou">Your squad</span><strong id="chartPlayer"></strong></span><span class="bench-legend"><span data-label="legendBench">Buy &amp; Hold</span><strong id="chartBench"></strong></span><span class="ghost-legend"><span id="chartGhostLabel">Ghost</span><strong id="chartGhost"></strong></span></div>
+ </section>
  <section class="score-card"><h2 data-label="poster">X score card</h2><div class="rank-actions"><a class="primary" id="shareX" hidden target="_blank" rel="noopener noreferrer" data-label="shareX">Share on X</a><a id="download" class="ghost" hidden download data-label="download">Download PNG</a><button type="button" class="ghost" id="copy" data-label="copy">Copy rematch link</button></div><p class="note" data-label="shareWarning">Ghost links contain your strategy. Share only if you want others to see it.</p><p id="postStatus" role="status"></p><img id="preview" alt="" hidden></section>
  <div class="results"><h2 data-label="rankings">AI preset ladder</h2><p class="muted" data-label="rankNote">Same seed, same rules, same fees. Ties use net return rounded to 1 bp.</p><div id="rankRows"></div><p id="mostFees" class="note"></p><button type="button" class="ghost" data-inspect data-label="inspectAi">Inspect AI Squads</button></div>
  <div class="results"><h2 data-label="regimes">Regimes revealed</h2><div id="regimeRows"></div><p id="badgeReason" class="note"></p></div>
