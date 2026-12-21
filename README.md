@@ -1,20 +1,18 @@
 # Alpha Dungeon · R4.7.0
 
-**Historical Block-Bootstrap**: [play with a local training pack](https://eclin-hub.github.io/alpha-dungeon-play/?mode=gauntlet&tape=bootstrap) or [prepare the files](docs/BOOTSTRAP-DATA.md). This Gauntlet stress test uses seeded blocks of 10–15 actual daily candles, not an order-book replay. It excludes 2026 and preserves a separate chronological Replay lane. At Floor 10, four distinct parameter neighbors must retain at least 70% of the positive base Sharpe in median on the same tape. No bundled exchange data; no claim of live profitability.
-
-**Same market. Same fees. Outtrade the ghost.** A browser roguelike for trading rules.
-Pick a tutorial rule, run the Daily, and race five reference rivals on the same simulated tape.
+**Same market. Same fees. Outtrade the ghost.** A browser roguelike for trading rules. Pick a tutorial rule or write your own, then race five reference strategies on the same simulated market.
 
 [![Play today's blind daily seed](https://img.shields.io/badge/PLAY_TODAY'S_BLIND_DAILY_SEED-00a673?style=for-the-badge)](https://eclin-hub.github.io/alpha-dungeon-play/)
 
+[Formal review · institutional view](https://eclin-hub.github.io/alpha-dungeon-play/?tone=institutional) · [Historical Replay](https://eclin-hub.github.io/alpha-dungeon-play/replay.html)
+
 [![Six seconds of Alpha Dungeon](assets/rogue-demo.gif)](https://eclin-hub.github.io/alpha-dungeon-play/) · [MP4](assets/rogue-demo.mp4)
 
-[Gauntlet: 80-event deck](https://eclin-hub.github.io/alpha-dungeon-play/?mode=gauntlet) · [Classic Ironman](https://eclin-hub.github.io/alpha-dungeon-play/?mode=gauntlet&rules=Ironman) · [Historical Replay](https://eclin-hub.github.io/alpha-dungeon-play/replay.html)
+[Gauntlet: 80-event deck](https://eclin-hub.github.io/alpha-dungeon-play/?mode=gauntlet) · [Classic Ironman](https://eclin-hub.github.io/alpha-dungeon-play/?mode=gauntlet&rules=Ironman)
 
-The standard view is the unlocked X Arena. Use the header padlock or a
-[formal review link](https://eclin-hub.github.io/alpha-dungeon-play/?tone=institutional)
-for institutional terminology and a clean PDF-style PNG tear sheet. Copy and
-presentation change; signals, prices, costs and scoring do not.
+**How it works.** The Daily runs on a shared UTC seed. Rules see only data available at the decision point, and Daily turnover costs 30 bp per unit. The institutional view changes terminology and the exported PNG tear sheet, not signals, prices, costs or scoring. Use the header padlock to switch views.
+
+**What it doesn't prove.** The Daily and standard Gauntlet run on synthetic markets, and the five rivals are hand-authored references, not verified model runs. [Historical Block-Bootstrap](https://eclin-hub.github.io/alpha-dungeon-play/?mode=gauntlet&tape=bootstrap) stress-tests rules on seeded blocks of 10–15 daily candles from a [local training pack](docs/BOOTSTRAP-DATA.md). It excludes 2026 and keeps chronological Replay separate. At Floor 10, the median Sharpe of four distinct parameter neighbors must retain at least 70% of the positive base Sharpe on the same tape. No bundled exchange data, order-book replay or claim of live profitability.
 
 ## Play
 
