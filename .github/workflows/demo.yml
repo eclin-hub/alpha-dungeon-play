@@ -31,6 +31,8 @@ jobs:
         run: |
           npm run validate
           npm run community -- --out site/community.html
+      - name: Verify the exact Pages artifact references
+        run: node scripts/check-pages-assets.mjs
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
