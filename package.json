@@ -10,6 +10,7 @@
   "scripts": {
     "test": "node --test",
     "validate": "node scripts/validate.mjs",
-    "community": "node scripts/community.mjs"
+    "community": "node scripts/community.mjs",
+    "check:pages": "node scripts/check-pages-assets.mjs site"
   }
 }

@@ -12,7 +12,7 @@
 
 **How it works.** The Daily runs on a shared UTC seed. Rules see only data available at the decision point, and Daily turnover costs 30 bp per unit. The institutional view changes terminology and the exported PNG tear sheet, not signals, prices, costs or scoring. Use the header padlock to switch views.
 
-**What it doesn't prove.** The Daily and standard Gauntlet run on synthetic markets, and the five rivals are hand-authored references, not verified model runs. [Historical Block-Bootstrap](https://eclin-hub.github.io/alpha-dungeon-play/?mode=gauntlet&tape=bootstrap) stress-tests rules on seeded blocks of 10–15 daily candles from a [local training pack](docs/BOOTSTRAP-DATA.md). It excludes 2026 and keeps chronological Replay separate. At Floor 10, the median Sharpe of four distinct parameter neighbors must retain at least 70% of the positive base Sharpe on the same tape. No bundled exchange data, order-book replay or claim of live profitability.
+**What it doesn't prove.** The Daily and standard Gauntlet run on synthetic markets, and the five rivals are hand-authored references, not verified model runs. [Historical Block-Bootstrap](https://eclin-hub.github.io/alpha-dungeon-play/?mode=gauntlet&tape=bootstrap) stress-tests rules on seeded blocks of 10–15 observed daily candles from a [local training pack](docs/BOOTSTRAP-DATA.md). The sequence between sampled blocks is simulated, not historical chronology. The training pack must contain consecutive UTC calendar days (24/7 markets, 2018–2025); chronological Replay is separate. At Floor 10, the median Sharpe of four distinct parameter neighbors must retain at least 70% of the positive base Sharpe on the same tape. No bundled exchange data, order-book replay or claim of live profitability.
 
 ## Play
 
@@ -27,7 +27,8 @@
 
 - **Daily R3/R4 and Expedition:** synthetic scenarios. A rule sees only data through the last known close and position state. Daily R4 offers (since R4.5.4) explicitly synthetic candle and volume proxies derived from that close history, with original closes unchanged. Archived R3 stays close-only. Orders fill at the next close, and absolute target turnover costs 30 bp per sleeve, including exits. A full short-to-long flip uses two units. No financing is modeled here.
 - **Gauntlet (G2/G3):** seeded synthetic OHLCV, next-open execution, and separate broker commission, square-root volume impact (recent volatility × √participation) and short borrow. G3 starts with a positive baseline drift and allows scenario-dependent shifts in drift, volatility and liquidity. The fictional headlines are not news and the costs are not a quote or a capacity forecast.
-- **Historical Replay:** decisions use observed bars and available timestamped signals; orders fill at the next open with the enabled simulated costs. No mode places real orders.
+- **Historical Block-Bootstrap:** observed OHLCV within sampled training blocks; block order is simulated and synthetic event shocks are disabled. The game expects a contiguous 24/7 daily calendar and annualizes at 365 observations per year. Conventional weekday-only equity feeds do not meet this input contract.
+- **Historical Replay:** decisions use supplied bars and available timestamped signals; orders fill at the next open with the enabled simulated costs. The optional example fixture is fictional. No mode places real orders.
 
 Scores and streaks are stored locally. This is not a trusted global leaderboard; anyone can inspect the browser code and seed. The rivals are hand-authored **reference strategies**, not model results. The [benchmark ledger](BENCHMARK.md) tracks pending captures separately; G2 has two volume-aware references. Daily share links replay the same ghost; Gauntlet share links open the campaign, not an exact replay. Grades and [Alpha Scores](ALPHA-SCORE.md) reflect this game, not investment performance or an employer affiliation. X score cards report net performance, cash fees, and the gross−net gap separately.
 
@@ -44,8 +45,8 @@ and clear the risk gates below. Missing annualization means no score.
 | Rule set | Min. Sharpe | Min. profit factor | Max. drawdown | Drawdown penalty starts above |
 | --- | ---: | ---: | ---: | ---: |
 | R4 Daily / Expedition | 1.00 | 1.50 | 8% | 3% |
-| G2/G3, one or two assets | 0.85 | 1.35 | 14% | 6% |
-| G2/G3, three or more assets | 1.15 | 1.50 | 7% | 3.5% |
+| G2/G3 / Historical Block-Bootstrap, one or two assets | 0.85 | 1.35 | 14% | 6% |
+| G2/G3 / Historical Block-Bootstrap, three or more assets | 1.15 | 1.50 | 7% | 3.5% |
 
 With drawdowns expressed as fractions and `Smin`, `PFmin`, `DDstart` from the
 table, a qualifying run scores
@@ -54,7 +55,7 @@ Here `DD20` is the worst drawdown within 20 ticks; rivals count only on strict
 wins at basis-point precision. A failed gate scores
 `floor(clamp(120 × max(0,Sharpe) × min(PF,2) × exp(−15×DD), 0, 999))`.
 Passing the gates does not guarantee 1,000 points and is not the same as
-clearing a campaign floor. G3 can apply a disclosed score modifier from an active regime; Ironman never does.
+clearing a campaign floor. G3 can apply a disclosed score modifier from an active regime; Ironman and Historical Block-Bootstrap do not. Synthetic game modes use 252 observations per simulated year; Bootstrap uses 365 calendar-day observations. Historical Replay is unranked and reports its own return, drawdown, costs and fills rather than a game Alpha Score.
 
 ## Your Rule
 
@@ -81,18 +82,22 @@ submit a strict Forge JSON file under `community/strategies/`. See [the
 contributor guide](CONTRIBUTING.md). The public review scores the 30 prior
 complete UTC dates, not a real-market holdout or proof of trading edge.
 
+Use Node.js 22+ for the published community runner. This public repository contains the already-built game in `site/`, not the private development source, so no build installation step is required.
+
 ```sh
-npm run build
 npm test
 npm run validate
-npm run community
-npm run balance
+npm run check:pages
+npm run community -- --out site/community.html
 ```
 
-Open `dist/index.html` beside its fingerprinted CSS and JS. See
-[BALANCE.md](BALANCE.md), [CHANGELOG.md](CHANGELOG.md) and [LICENSE](LICENSE).
-The public Pages repository contains the playable build and community runner;
-development changes live in the separate source repository.
+The last command regenerates the local rolling community table. To preview the packaged game without modifying its assets, serve `site/` from the repository root (Python 3):
+
+```sh
+python3 -m http.server 8000 --directory site
+```
+
+Open [http://localhost:8000/](http://localhost:8000/). The entry point is `site/index.html`; the fingerprinted CSS and JavaScript are already included. See [BALANCE.md](BALANCE.md) for the archived development balance study, [CHANGELOG.md](CHANGELOG.md) and [LICENSE](LICENSE). Full game builds and balance scripts belong to the separate development source repository and are not commands available here.
 
 **Roadmap:** real-device checks, accessible animation alternatives, and
 provenance-backed competitions only if genuine run receipts become available.

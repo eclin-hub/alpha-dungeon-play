@@ -2,7 +2,9 @@
 
 R4 keeps the causal engine and 30 bp of applied target turnover, but changes the tutorial cards and reference opponents. The three cards now put editable expressions in the Lab. These expressions are also the precise plans evaluated here. The five R4 opponents are hand-authored game archetypes, not model outputs. Their rules remain inspectable and cloneable.
 
-## Reproduce
+## Reproduce (archived R3/R4 study)
+
+These commands are for the separate development source checkout, not this public pre-built Pages repository; the balance script is not included here. The reported panel concerns the earlier R3/R4 grade policy, not a fresh validation of all R4.7.0 Alpha Score or Bootstrap modes.
 
 ```sh
 # Exploratory tuning panel, 90 Daily and 24 Expedition dates in 2024:
